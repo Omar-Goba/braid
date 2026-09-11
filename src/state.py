@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from dotenv import load_dotenv
 from openai import OpenAI
+from enum import StrEnum
 import os
 
 ### LOCAL IMPORTS ###
@@ -13,9 +14,22 @@ import os
 ### TYPES DEFINITION ###
 
 
+class Role(StrEnum):
+    SYSTEM = "system"
+    USER = "user"
+    ASSISTANT = "assistant"
+    TOOL = "tool"
+
+
+class Model(StrEnum):
+    SOL = "gpt-5.6-sol"
+    TERRA = "gpt-5.6-terra"
+    LUNA = "gpt-5.6-luna"
+
+
 @dataclass(frozen=True, slots=True)
 class Message:
-    role: str
+    role: Role
     content: str
 
 
@@ -25,9 +39,16 @@ class Messages:
 
 
 @dataclass(frozen=True, slots=True)
+class Configuration:
+    model: Model = Model.LUNA
+    temperature: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
 class State:
-    messages: Messages
+    config: Configuration
     client: OpenAI
+    messages: Messages
     prev_state: State | None = None
 
 
@@ -56,7 +77,18 @@ def init_state() -> State:
     ### setup an empty message log ####
     messages: Messages = Messages()
 
-    return State(messages=messages, client=client, prev_state=None)
+    ### finally the configs ###
+    model_name_str = os.getenv("MODEL_NAME", "luna")
+    temperature: float = float(os.getenv("TEMPERATURE", 0.0))
+    model_name: Model = Model(model_name_str)
+    config: Configuration = Configuration(model=model_name, temperature=temperature)
+
+    return State(
+        messages=messages,
+        client=client,
+        config=config,
+        prev_state=None,
+    )
 
 
 if __name__ == "__main__":
