@@ -1,10 +1,12 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
 from dotenv import load_dotenv
-from openai import NotFoundError, OpenAI
+from openai import OpenAI
 from pathlib import Path
 from enum import StrEnum
 import os
+
+from pydantic import config
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 # None
@@ -138,7 +140,13 @@ def get_messages(cur_state: State) -> list[Message]:
 
 if __name__ == "__main__":
     state_0 = init_state()
-    print(state_0)
+    state_1 = State(
+        message=Message(role=Role.USER, content="hello"),
+        client=state_0.client,
+        config=state_0.config,
+        prev_state=state_0,
+    )
+    print(get_messages(state_1))
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
