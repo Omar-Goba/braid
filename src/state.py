@@ -1,19 +1,21 @@
-### GLOBAL IMPORTS ###
+### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
 from dotenv import load_dotenv
-from openai import OpenAI
+from openai import NotFoundError, OpenAI
+from pathlib import Path
 from enum import StrEnum
 import os
 
-### LOCAL IMPORTS ###
+### ~~~ LOCAL IMPORTS ~~~ ###
 # None
 
-### STATE MANAGEMENT ###
-# None
+### ~~~ STATE MANAGEMENT ~~~ ###
+DEFAULT_SYSTEM_PROMPT_PATH = "./axl/system-prompt.md"
+DEFUALT_MODEL_NAME = "gpt-5.6-luna"
+DEFUALT_TEMPERATURE = 0.0
 
-### TYPES DEFINITION ###
 
-
+### ~~~ TYPES DEFINITION ~~~ ###
 class Role(StrEnum):
     SYSTEM = "system"
     USER = "user"
@@ -34,11 +36,6 @@ class Message:
 
 
 @dataclass(frozen=True, slots=True)
-class Messages:
-    messages: tuple[Message, ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
 class Configuration:
     model: Model = Model.LUNA
     temperature: float = 0.0
@@ -48,11 +45,11 @@ class Configuration:
 class State:
     config: Configuration
     client: OpenAI
-    messages: Messages
+    message: Message
     prev_state: State | None = None
 
 
-### FUNCTIONS ###
+### ~~~ FUNCTIONS ~~~ ###
 def init_state() -> State:
     """
     Provides the inital state
@@ -74,25 +71,74 @@ def init_state() -> State:
     ### setup the openAi cleint ###
     client: OpenAI = OpenAI(base_url=base_url, api_key=api_key)
 
-    ### setup an empty message log ####
-    messages: Messages = Messages()
-
     ### finally the configs ###
-    model_name_str = os.getenv("MODEL_NAME", "luna")
-    temperature: float = float(os.getenv("TEMPERATURE", 0.0))
-    model_name: Model = Model(model_name_str)
+    model_name: Model = Model(os.getenv("MODEL_NAME", DEFUALT_MODEL_NAME))
+    temperature: float = float(os.getenv("TEMPERATURE", DEFUALT_TEMPERATURE))
     config: Configuration = Configuration(model=model_name, temperature=temperature)
 
+    ### load up the system prompt ###
+    system_prompt_path: Path = Path(
+        os.getenv(
+            "SYSTEM_PROMPT_PATH",
+            DEFAULT_SYSTEM_PROMPT_PATH,
+        )
+    )
+    if not system_prompt_path.is_file():
+        raise FileNotFoundError(
+            f"Expected a file, but path does not exist or is a directory: '{system_prompt_path}'"
+        )
+    system_prompt: str = ""
+    with open(system_prompt_path, "r") as f:
+        system_prompt = f.read()
+    message: Message = Message(role=Role.SYSTEM, content=system_prompt)
+
     return State(
-        messages=messages,
+        message=message,
         client=client,
         config=config,
         prev_state=None,
     )
 
 
+def get_messages(cur_state: State) -> list[Message]:
+    """
+    This function recovers the entire log of messages given a state
+    Args:
+        cur_state (State): the current latest state
+    Returns:
+        messages (list[Messages]): the actual message logs
+    """
+    ### init the initial log ###
+    initial_message_log = [State.message]
+
+    ### define the recurrsive method ###
+    def get_messages_recursively(
+        cur_state: State, cur_messages: list[Message]
+    ) -> list[Message]:
+        """
+        a recursive implementation of the same func
+        Args:
+            cur_state (state): the current state
+            cur_messages (list[Message]): the current list of Messages
+        Returns:
+            prev_messages (list[Messages]): one prepended message
+        """
+        ### do the prepend ###
+        prev_messages: list[Message] = [cur_state.message] + cur_messages
+
+        ### base case ###
+        if cur_state.prev_state is None:
+            return prev_messages
+
+        ### recursive call ###
+        return get_messages_recursively(cur_state.prev_state, prev_messages)
+
+    return get_messages_recursively(cur_state, initial_message_log)
+
+
 if __name__ == "__main__":
-    ...
+    state_0 = init_state()
+    print(state_0)
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
