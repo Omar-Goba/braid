@@ -1,16 +1,13 @@
 ### GLOBAL IMPORTS ###
-from dotenv import load_dotenv
-from openai import OpenAI
-import os
+from dataclasses import asdict
 
 ### LOCAL IMPORTS ###
-# None
+import state as st
 
 ### STATE MANAGEMENT ###
-load_dotenv()
 
 
-def call_llm(prompt: str, model: str = "gpt-4") -> str:
+def call_llm(state: st.State, prompt: str) -> str:
     """
     Calls the LLM with the given prompt and returns the response.
     Args:
@@ -19,19 +16,18 @@ def call_llm(prompt: str, model: str = "gpt-4") -> str:
     Returns:
         str: The response from the LLM.
     """
-    client = OpenAI(
-        base_url=os.getenv("LLM_BASE_URL"),
-        api_key=os.getenv("LLM_API_KEY"),
-    )
-    response = client.responses.create(
-        model=model,
-        input=prompt,
-    )
-    return response
+    ### add the user prompt to the state chain ###
+    s_user = st.append_message(content=prompt, role=st.Role.USER, state=state)
+
+    ### transform the logs to a dict object to be passed ###
+    conversation: list[dict] = st.get_conversation(s_user)
+    __import__("pprint").pprint((conversation))
+
+    return ""
 
 
 if __name__ == "__main__":
-    print(call_llm("Hello, world!"))
+    print(call_llm(st.init_state(), "Hello, world!"))
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

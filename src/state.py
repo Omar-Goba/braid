@@ -159,31 +159,43 @@ def append_message(
     )
 
 
-def get_conversation(state: State) -> list[Message]:
+def get_conversation(state: State) -> list[dict]:
     """
     This function recovers the entire log of messages given a state
     Args:
         state (State): the current latest state
     Returns:
-        messages (list[Messages]): the actual message logs
+        messages (list[dict]): the actual conversation but in vanila types
     """
+
+    ### define the conversion function ###
+    def convert_from_message_to_dict(message: Message) -> dict:
+        """
+        super simple method that converts from the dataclass to dict
+        Args:
+            message (Message): takes a single dataclass instance of type message
+        Returns:
+            (dic): the regular dict
+        """
+        return {"content": message.content, "role": str(message.role)}
+
     ### init the initial log ###
-    initial_message_log = [State.message]
+    initial_message_log = []
 
     ### define the recurrsive method ###
-    def get_messages_recursively(
-        state: State, cur_messages: list[Message]
-    ) -> list[Message]:
+    def get_messages_recursively(state: State, cur_messages: list[dict]) -> list[dict]:
         """
         a recursive implementation of the same func
         Args:
             state (state): the current state
-            cur_messages (list[Message]): the current list of Messages
+            cur_messages (list[dict]): the current list of Messages
         Returns:
-            prev_messages (list[Messages]): one prepended message
+            prev_messages (list[dict]): one prepended message
         """
         ### do the prepend ###
-        prev_messages: list[Message] = [state.message] + cur_messages
+        prev_messages: list[dict] = [
+            convert_from_message_to_dict(state.message)
+        ] + cur_messages
 
         ### base case ###
         if state.prev_state is None:
