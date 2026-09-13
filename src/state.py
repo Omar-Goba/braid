@@ -6,8 +6,6 @@ from pathlib import Path
 from enum import StrEnum
 import os
 
-from pydantic import config
-
 ### ~~~ LOCAL IMPORTS ~~~ ###
 # None
 
