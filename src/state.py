@@ -159,7 +159,7 @@ def append_message(
     )
 
 
-def get_messages(state: State) -> list[Message]:
+def get_conversation(state: State) -> list[Message]:
     """
     This function recovers the entire log of messages given a state
     Args:
@@ -198,7 +198,7 @@ def get_messages(state: State) -> list[Message]:
 if __name__ == "__main__":
     state_0 = init_state()
     state_1 = append_message(state=state_0, content="hello", role=Role.USER)
-    print(get_messages(state_1))
+    print(get_conversation(state_1))
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
