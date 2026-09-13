@@ -1,10 +1,13 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
+from typing import override
 from dotenv import load_dotenv
 from openai import OpenAI
 from pathlib import Path
 from enum import StrEnum
 import os
+
+from pydantic import config, confloat
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 # None
@@ -97,6 +100,62 @@ def init_state() -> State:
         client=client,
         config=config,
         prev_state=None,
+    )
+
+
+def append_state(
+    cur_state: State,
+    message: Message,
+    *,
+    config: Configuration | None = None,
+    client: OpenAI | None = None,
+) -> State:
+    """
+    Simple function that appends one extra state at the end of the current
+    state chain.
+    Args:
+        cur_state (State): the latest state we have reached so far
+        message (Message): the actual message
+        config (Configuration|None): optional configs to switch models mid convo
+        client (OpenAI | None): optional client for switching api keys mid convo
+    Returns:
+        new_state (State): the new state linked
+    """
+    new_state = State(
+        config=config if config is not None else cur_state.config,
+        client=client if client is not None else cur_state.client,
+        message=message,
+        prev_state=cur_state,
+    )
+
+    return new_state
+
+
+def append_message(
+    cur_state: State,
+    content: str,
+    role: Role,
+    *,
+    config: Configuration | None = None,
+    client: OpenAI | None = None,
+) -> State:
+    """
+    same as the above one but this one is more user friendly by handling the
+    construction of the message object itself.
+    Args:
+        cur_state (State): the latest state we have reached so far
+        content (str): the actual string
+        role (Role): the role responsible for this string
+        config (Configuration|None): optional configs to switch models mid convo
+        client (OpenAI | None): optional client for switching api keys mid convo
+    Returns:
+        new_state (State): the new state linked
+    """
+    return append_state(
+        cur_state=cur_state,
+        message=Message(content=content, role=role),
+        config=config,
+        client=client,
     )
 
 
