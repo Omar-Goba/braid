@@ -104,7 +104,7 @@ def init_state() -> State:
 
 
 def append_state(
-    cur_state: State,
+    state: State,
     message: Message,
     *,
     config: Configuration | None = None,
@@ -114,7 +114,7 @@ def append_state(
     Simple function that appends one extra state at the end of the current
     state chain.
     Args:
-        cur_state (State): the latest state we have reached so far
+        state (State): the latest state we have reached so far
         message (Message): the actual message
         config (Configuration|None): optional configs to switch models mid convo
         client (OpenAI | None): optional client for switching api keys mid convo
@@ -122,17 +122,17 @@ def append_state(
         new_state (State): the new state linked
     """
     new_state = State(
-        config=config if config is not None else cur_state.config,
-        client=client if client is not None else cur_state.client,
+        config=config if config is not None else state.config,
+        client=client if client is not None else state.client,
         message=message,
-        prev_state=cur_state,
+        prev_state=state,
     )
 
     return new_state
 
 
 def append_message(
-    cur_state: State,
+    state: State,
     content: str,
     role: Role,
     *,
@@ -143,7 +143,7 @@ def append_message(
     same as the above one but this one is more user friendly by handling the
     construction of the message object itself.
     Args:
-        cur_state (State): the latest state we have reached so far
+        state (State): the latest state we have reached so far
         content (str): the actual string
         role (Role): the role responsible for this string
         config (Configuration|None): optional configs to switch models mid convo
@@ -152,18 +152,18 @@ def append_message(
         new_state (State): the new state linked
     """
     return append_state(
-        cur_state=cur_state,
+        state=state,
         message=Message(content=content, role=role),
         config=config,
         client=client,
     )
 
 
-def get_messages(cur_state: State) -> list[Message]:
+def get_messages(state: State) -> list[Message]:
     """
     This function recovers the entire log of messages given a state
     Args:
-        cur_state (State): the current latest state
+        state (State): the current latest state
     Returns:
         messages (list[Messages]): the actual message logs
     """
@@ -172,37 +172,32 @@ def get_messages(cur_state: State) -> list[Message]:
 
     ### define the recurrsive method ###
     def get_messages_recursively(
-        cur_state: State, cur_messages: list[Message]
+        state: State, cur_messages: list[Message]
     ) -> list[Message]:
         """
         a recursive implementation of the same func
         Args:
-            cur_state (state): the current state
+            state (state): the current state
             cur_messages (list[Message]): the current list of Messages
         Returns:
             prev_messages (list[Messages]): one prepended message
         """
         ### do the prepend ###
-        prev_messages: list[Message] = [cur_state.message] + cur_messages
+        prev_messages: list[Message] = [state.message] + cur_messages
 
         ### base case ###
-        if cur_state.prev_state is None:
+        if state.prev_state is None:
             return prev_messages
 
         ### recursive call ###
-        return get_messages_recursively(cur_state.prev_state, prev_messages)
+        return get_messages_recursively(state.prev_state, prev_messages)
 
-    return get_messages_recursively(cur_state, initial_message_log)
+    return get_messages_recursively(state, initial_message_log)
 
 
 if __name__ == "__main__":
     state_0 = init_state()
-    state_1 = State(
-        message=Message(role=Role.USER, content="hello"),
-        client=state_0.client,
-        config=state_0.config,
-        prev_state=state_0,
-    )
+    state_1 = append_message(state=state_0, content="hello", role=Role.USER)
     print(get_messages(state_1))
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
