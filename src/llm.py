@@ -1,10 +1,11 @@
 ### GLOBAL IMPORTS ###
-from dataclasses import asdict
+# None
 
 ### LOCAL IMPORTS ###
 import state as st
 
 ### STATE MANAGEMENT ###
+# None
 
 
 def call_llm(state: st.State, prompt: str) -> str:
@@ -21,12 +22,13 @@ def call_llm(state: st.State, prompt: str) -> str:
 
     ### transform the logs to a dict object to be passed ###
     conversation: list[dict] = st.get_conversation(s_user)
-    __import__("pprint").pprint((conversation))
+    print(conversation)
 
     return ""
 
 
 if __name__ == "__main__":
+    print("hello")
     print(call_llm(st.init_state(), "Hello, world!"))
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
