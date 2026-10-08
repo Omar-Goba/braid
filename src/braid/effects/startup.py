@@ -64,9 +64,31 @@ def parse_settings(
     connection_settings = ConnectionSettings(base_url=base_url, api_key=api_key)
 
     ### 2. validate the terminal assets paths ###
-    banner_path = settings.get("BANNER_PATH", "./axl/assets/banner.txt")
+    banner_path = settings.get("BANNER_PATH", "./axl/banner.txt")
+    user_marker_path = settings.get("USER_MARKER_PATH", "./axl/user-ps.txt")
+    assistant_marker_path = settings.get(
+        "ASSISTANT_MARKER_PATH", "./axl/assistant-ps.txt"
+    )
+    terminal_assets_paths = TerminalAssetsPaths(
+        banner_path=banner_path,
+        user_marker_path=user_marker_path,
+        assistant_marker_path=assistant_marker_path,
+    )
 
-    return ()
+    ### 3. validate the configuration ###
+    model_name = settings.get("MODEL_NAME", "gpt-5.6-luna")
+    try:
+        model = Model(model_name)
+    except ValueError:
+        raise ValueError(f"Invalid MODEL_NAME: {model_name}")
+    temperature = float(settings.get("TEMPERATURE", 0.0))
+    configuration = Configuration(model=model, temperature=temperature)
+
+    return (
+        connection_settings,
+        terminal_assets_paths,
+        configuration,
+    )
 
 
 if __name__ == "__main__":
