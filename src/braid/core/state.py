@@ -8,7 +8,7 @@ from enum import StrEnum
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-# None
+from ..effects import startup
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 DEFAULT_SYSTEM_PROMPT_PATH = "./axl/system-prompt.md"
@@ -24,22 +24,10 @@ class Role(StrEnum):
     TOOL = "tool"
 
 
-class Model(StrEnum):
-    SOL = "gpt-5.6-sol"
-    TERRA = "gpt-5.6-terra"
-    LUNA = "gpt-5.6-luna"
-
-
 @dataclass(frozen=True, slots=True)
 class Message:
     role: Role
     content: str
-
-
-@dataclass(frozen=True, slots=True)
-class Configuration:
-    model: Model = Model.LUNA
-    temperature: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,7 +38,7 @@ class Usage:
 
 @dataclass(frozen=True, slots=True)
 class State:
-    config: Configuration
+    config: startup.Configuration
     client: OpenAI
     message: Message
     usage: Usage | None = None
