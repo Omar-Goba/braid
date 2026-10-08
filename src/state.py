@@ -130,7 +130,7 @@ def append_state(
     new_state = State(
         config=config if config is not None else state.config,
         client=client if client is not None else state.client,
-        usage=usage if usage is not None else state.usage,
+        usage=usage,
         message=message,
         prev_state=state,
     )
