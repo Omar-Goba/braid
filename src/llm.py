@@ -8,23 +8,38 @@ import state as st
 # None
 
 
-def call_llm(state: st.State, prompt: str) -> str:
+def call_llm(state: st.State, prompt: str) -> st.State:
     """
-    Calls the LLM with the given prompt and returns the response.
+    Calls the LLM with the given prompt and creates a new state and returns it.
     Args:
         prompt (str): The prompt to send to the LLM.
         model (str): The model to use for the LLM. Defaults to "gpt-4".
     Returns:
-        str: The response from the LLM.
+        new_state (State): The new state after the LLM call.
     """
     ### add the user prompt to the state chain ###
-    s_user = st.append_message(content=prompt, role=st.Role.USER, state=state)
+    s_user = st.append_message(
+        content=prompt,
+        role=st.Role.USER,
+        state=state,
+    )
 
     ### transform the logs to a dict object to be passed ###
     conversation: list[dict] = st.get_conversation(s_user)
-    print(conversation)
 
-    return ""
+    ### make the call ###
+    response_object = state.client.responses.create(
+        model=state.config.model,
+        input=conversation,  # type: ignore
+    )
+
+    ### update the state with the response ###
+    new_state = st.append_message(
+        content=response_object.output[0].content[0].text,  # type: ignore
+        role=st.Role.ASSISTANT,
+        state=state,
+    )
+    return new_state
 
 
 if __name__ == "__main__":
