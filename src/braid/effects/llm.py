@@ -2,27 +2,11 @@
 # None
 
 ### LOCAL IMPORTS ###
-import state as st
+from ..core import state as st
+from ..core import turn
 
 ### STATE MANAGEMENT ###
 # None
-
-
-def prepare_turn(stat: st.State, prompt: str) -> st.State:
-    """
-    Prepares a new turn in the conversation by appending the user prompt to the state.
-    Args:
-        stat (State): The current state of the conversation.
-        prompt (str): The user prompt to append.
-    Returns:
-        new_state (State): The updated state with the new user prompt.
-    """
-    new_state = st.append_message(
-        content=prompt,
-        role=st.Role.USER,
-        state=stat,
-    )
-    return new_state
 
 
 def request_reply(state: st.State) -> tuple[str, int, int]:
@@ -50,8 +34,8 @@ def request_reply(state: st.State) -> tuple[str, int, int]:
 
     ### get the data we need ###
     response_text: str = response_object.output[0].content[0].text  # type: ignore
-    input_tokens: int = response_object.usage.input_tokens
-    output_tokens: int = response_object.usage.output_tokens
+    input_tokens: int = response_object.usage.input_tokens  # type: ignore
+    output_tokens: int = response_object.usage.output_tokens  # type: ignore
 
     reply = (
         response_text,
@@ -60,35 +44,6 @@ def request_reply(state: st.State) -> tuple[str, int, int]:
     )
 
     return reply
-
-
-def complete_turn(state: st.State, reply: tuple[str, int, int]) -> st.State:
-    """
-    Completes the current turn in the conversation by appending the LLM's response to
-    the state.
-    Args:
-        state (State): The current state of the conversation.
-        reply (tuple[str, int, int]): A tuple containing the LLM's response text,
-            input tokens, and output tokens.
-    Returns:
-        new_state (State): The updated state with the LLM's response appended.
-    Assumption:
-        the incoming state must have the appended user state thus we require the
-        function `prepare_turn` AND `request_reply` to have been called before this
-        stage.
-        > this is subject to change when we do tool calls
-    """
-    ### update the state with the response ###
-    new_state = st.append_message(
-        content=reply[0],
-        role=st.Role.ASSISTANT,
-        usage=st.Usage(
-            input_tokens=reply[1],
-            output_tokens=reply[2],
-        ),
-        state=state,
-    )
-    return new_state
 
 
 def call_llm(state: st.State, prompt: str) -> st.State:
@@ -101,13 +56,13 @@ def call_llm(state: st.State, prompt: str) -> st.State:
         new_state (State): The new state after the LLM call.
     """
     ### 1. Prepare the turn (pure) ###
-    new_state = prepare_turn(state, prompt)
+    new_state = turn.prepare_turn(state, prompt)
 
     ### 2. Request a reply (impure) ###
     reply = request_reply(new_state)
 
     ### 3. Complete the turn (pure) ###
-    new_state = complete_turn(new_state, reply)
+    new_state = turn.complete_turn(new_state, reply)
 
     return new_state
 
