@@ -33,10 +33,19 @@ def call_llm(state: st.State, prompt: str) -> st.State:
         input=conversation,  # type: ignore
     )
 
+    ### get the data we need ###
+    response_text: str = response_object.output[0].content[0].text  # type: ignore
+    input_tokens: int = response_object.usage.input_tokens
+    output_tokens: int = response_object.usage.output_tokens
+
     ### update the state with the response ###
     new_state = st.append_message(
-        content=response_object.output[0].content[0].text,  # type: ignore
+        content=response_text,
         role=st.Role.ASSISTANT,
+        usage=st.Usage(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        ),
         state=state,
     )
     return new_state

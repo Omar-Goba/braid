@@ -1,13 +1,11 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
+from __future__ import annotations
 from dataclasses import dataclass
-from typing import override
 from dotenv import load_dotenv
 from openai import OpenAI
 from pathlib import Path
 from enum import StrEnum
 import os
-
-from pydantic import config, confloat
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 # None
@@ -45,10 +43,17 @@ class Configuration:
 
 
 @dataclass(frozen=True, slots=True)
+class Usage:
+    input_tokens: int
+    output_tokens: int
+
+
+@dataclass(frozen=True, slots=True)
 class State:
     config: Configuration
     client: OpenAI
     message: Message
+    usage: Usage | None = None
     prev_state: State | None = None
 
 
@@ -107,6 +112,7 @@ def append_state(
     state: State,
     message: Message,
     *,
+    usage: Usage | None = None,
     config: Configuration | None = None,
     client: OpenAI | None = None,
 ) -> State:
@@ -124,6 +130,7 @@ def append_state(
     new_state = State(
         config=config if config is not None else state.config,
         client=client if client is not None else state.client,
+        usage=usage if usage is not None else state.usage,
         message=message,
         prev_state=state,
     )
@@ -136,6 +143,7 @@ def append_message(
     content: str,
     role: Role,
     *,
+    usage: Usage | None = None,
     config: Configuration | None = None,
     client: OpenAI | None = None,
 ) -> State:
@@ -154,6 +162,7 @@ def append_message(
     return append_state(
         state=state,
         message=Message(content=content, role=role),
+        usage=usage,
         config=config,
         client=client,
     )
