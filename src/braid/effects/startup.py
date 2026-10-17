@@ -2,24 +2,17 @@
 from dataclasses import dataclass
 from dotenv import dotenv_values
 from openai import OpenAI
-from enum import StrEnum
 from pathlib import Path
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from ..core import state as st
+from ..core.config import Configuration, Model
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 # None
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
-class Model(StrEnum):
-    SOL = "gpt-5.6-sol"
-    TERRA = "gpt-5.6-terra"
-    LUNA = "gpt-5.6-luna"
-
-
 @dataclass(frozen=True, slots=True)
 class ConnectionSettings:
     base_url: str
@@ -40,12 +33,6 @@ class Assets:
     user_marker: str
     assistant_marker: str
     system_prompt: str
-
-
-@dataclass(frozen=True, slots=True)
-class Configuration:
-    model: Model = Model.LUNA
-    temperature: float = 0.0
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###

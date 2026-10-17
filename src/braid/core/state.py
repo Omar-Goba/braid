@@ -8,7 +8,7 @@ from enum import StrEnum
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from ..effects import startup
+from .config import Configuration, Model
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 DEFAULT_SYSTEM_PROMPT_PATH = "./axl/system-prompt.md"
@@ -38,7 +38,7 @@ class Usage:
 
 @dataclass(frozen=True, slots=True)
 class State:
-    config: startup.Configuration
+    config: Configuration
     client: OpenAI
     message: Message
     usage: Usage | None = None
