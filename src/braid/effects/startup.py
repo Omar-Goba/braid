@@ -49,6 +49,23 @@ def read_settings(dotenv_path: str | None = None) -> dict:
     return {**file_settings, **os.environ}
 
 
+def parse_path(settings: dict, key: str, default: str) -> Path:
+    """"""
+    ### check if the key exists in the settings ###
+    if key not in settings:
+        return Path(default)
+
+    ### get the value from settings ###
+    value = settings[key]
+
+    ### check if the value is absent or is blank ###
+    if not value or value.strip() == "":
+        raise ValueError(f"Invalid value for {key}: {value}")
+
+    ### return the Path object ###
+    return Path(value)
+
+
 def parse_settings(
     settings: dict,
 ) -> tuple[ConnectionSettings, AssetsPaths, Configuration]:
@@ -80,16 +97,16 @@ def parse_settings(
     ### 2. validate the assets paths ###
     ## 2.1. define the specifications for the assets paths ##
     assets_paths_specifications = {
-        "banner_path": ("banner_path", "./axl/banner.txt"),
-        "user_marker_path": ("user_marker_path", "./axl/user-marker.txt"),
+        "banner_path": ("BANNER_PATH", "./axl/banner.txt"),
+        "user_marker_path": ("USER_MARKER_PATH", "./axl/user-marker.txt"),
         "assistant_marker_path": (
-            "assistant_marker_path",
+            "ASSISTANT_MARKER_PATH",
             "./axl/assistant-marker.txt",
         ),
-        "system_prompt_path": ("system_prompt_path", "./axl/system-prompt.md"),
+        "system_prompt_path": ("SYSTEM_PROMPT_PATH", "./axl/system-prompt.md"),
     }
     transformered_assets_paths_specifications = {
-        key: Path(settings.get(env_var, default_path))
+        key: parse_path(settings, env_var, default_path)
         for key, (env_var, default_path) in assets_paths_specifications.items()
     }
     assets_paths = AssetsPaths(**transformered_assets_paths_specifications)
