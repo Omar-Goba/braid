@@ -143,6 +143,20 @@ def load_asset(asset_path: Path):
         raise IOError(f"Error reading asset file {asset_path}: {e}")
 
 
+def create_client(connection_settings: ConnectionSettings):
+    """
+    Creates an OpenAI client using the provided connection settings.
+    Args:
+        connection_settings (ConnectionSettings): The connection settings containing
+        the base URL and API key.
+    Returns:
+        OpenAI: An instance of the OpenAI client.
+    """
+    return OpenAI(
+        base_url=connection_settings.base_url, api_key=connection_settings.api_key
+    )
+
+
 if __name__ == "__main__":
     ...
 #    __   _,_ /_ __,
