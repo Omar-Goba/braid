@@ -5,11 +5,9 @@ from dotenv import load_dotenv
 from openai import OpenAI
 from pathlib import Path
 from enum import StrEnum
-import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .config import Configuration
-from ..effects import startup
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 DEFAULT_SYSTEM_PROMPT_PATH = "./axl/system-prompt.md"
@@ -47,30 +45,24 @@ class State:
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def init_state() -> State:
-    """"""
-    ### 1. Read settings ###
-    settings: dict = startup.read_settings()
-
-    ### 2. parse the settings ###
-    connection_settings, assets_paths, config = startup.parse_settings(settings)
-
-    ### 3. Load all the assets ###
-    assets = startup.Assets(
-        **{
-            key.replace("_path", ""): startup.load_asset(value)
-            for key, value in asdict(assets_paths).items()
-        }
-    )
-
-    ### 4. create the client ###
-    client: OpenAI = startup.create_client(connection_settings)
-
-    ### 5. Finally create the initial state ###
+def init_state(
+    config: Configuration,
+    client: OpenAI,
+    system_prompt: str,
+) -> State:
+    """
+    Initializes the state with the provided configuration, client, and system prompt.
+    Args:
+        config (Configuration): The configuration object containing model settings.
+        client (OpenAI): The OpenAI client for making API calls.
+        system_prompt (str): The system prompt to initialize the conversation.
+    Returns:
+        State: The initial state of the conversation.
+    """
     state = State(
         config=config,
         client=client,
-        message=Message(role=Role.SYSTEM, content=assets.system_prompt),
+        message=Message(role=Role.SYSTEM, content=system_prompt),
         usage=None,
         prev_state=None,
     )

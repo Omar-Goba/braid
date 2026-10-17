@@ -1,5 +1,5 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from dotenv import dotenv_values
 from openai import OpenAI
 from pathlib import Path
@@ -7,6 +7,7 @@ import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core.config import Configuration, Model
+from ..core.state import State, init_state
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 # None
@@ -50,7 +51,16 @@ def read_settings(dotenv_path: str | None = None) -> dict:
 
 
 def parse_path(settings: dict, key: str, default: str) -> Path:
-    """"""
+    """
+    Parses a path from the settings dictionary. If the key is not present, it uses the
+    default value. If the value is absent or blank, it raises a ValueError.
+    Args:
+        settings (dict): A dictionary containing the settings.
+        key (str): The key to look for in the settings.
+        default (str): The default value to use if the key is not present.
+    Returns:
+        pathlib.Path: A Path object representing the parsed path.
+    """
     ### check if the key exists in the settings ###
     if key not in settings:
         return Path(default)
@@ -159,6 +169,33 @@ def create_client(connection_settings: ConnectionSettings):
     return OpenAI(
         base_url=connection_settings.base_url, api_key=connection_settings.api_key
     )
+
+
+def bootstrap() -> State:
+    """"""
+    ### 1. Read settings ###
+    settings: dict = read_settings()
+
+    ### 2. parse the settings ###
+    connection_settings, assets_paths, config = parse_settings(settings)
+
+    ### 3. Load all the assets ###
+    assets = Assets(
+        **{
+            key.replace("_path", ""): load_asset(value)
+            for key, value in asdict(assets_paths).items()
+        }
+    )
+
+    ### 4. create the client ###
+    client: OpenAI = create_client(connection_settings)
+
+    ### 5. initialize the state ###
+    state: State = init_state(
+        config=config, client=client, system_prompt=assets.system_prompt
+    )
+
+    return state
 
 
 if __name__ == "__main__":
