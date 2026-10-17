@@ -1,7 +1,9 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
 from dotenv import dotenv_values
+from openai import OpenAI
 from enum import StrEnum
+from pathlib import Path
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
@@ -26,10 +28,10 @@ class ConnectionSettings:
 
 @dataclass(frozen=True, slots=True)
 class AssetsPaths:
-    banner_path: str
-    user_marker_path: str
-    assistant_marker_path: str
-    system_prompt_path: str = "./axl/system-prompt.txt"
+    banner_path: Path
+    user_marker_path: Path
+    assistant_marker_path: Path
+    system_prompt_path: Path
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +80,8 @@ def parse_settings(
             - ConnectionSettings: The connection settings.
             - AssetsPaths: The paths to the terminal assets.
             - Configuration: The configuration settings.
+    Raises:
+        ValueError: If any required setting is missing or invalid.
     """
     ### 1. validate the connection settings ###
     if not (base_url := settings.get("LLM_BASE_URL")):
@@ -87,18 +91,21 @@ def parse_settings(
     connection_settings = ConnectionSettings(base_url=base_url, api_key=api_key)
 
     ### 2. validate the assets paths ###
-    banner_path = settings.get("BANNER_PATH", "./axl/banner.txt")
-    user_marker_path = settings.get("USER_MARKER_PATH", "./axl/user-ps.txt")
-    assistant_marker_path = settings.get(
-        "ASSISTANT_MARKER_PATH", "./axl/assistant-ps.txt"
-    )
-    system_prompt_path = settings.get("SYSTEM_PROMPT_PATH", "./axl/system-prompt.txt")
-    terminal_assets_paths = AssetsPaths(
-        banner_path=banner_path,
-        user_marker_path=user_marker_path,
-        assistant_marker_path=assistant_marker_path,
-        system_prompt_path=system_prompt_path,
-    )
+    ## 2.1. define the specifications for the assets paths ##
+    assets_paths_specifications = {
+        "banner_path": ("banner_path", "./axl/banner.txt"),
+        "user_marker_path": ("user_marker_path", "./axl/user-marker.txt"),
+        "assistant_marker_path": (
+            "assistant_marker_path",
+            "./axl/assistant-marker.txt",
+        ),
+        "system_prompt_path": ("system_prompt_path", "./axl/system-prompt.txt"),
+    }
+    transformered_assets_paths_specifications = {
+        key: Path(settings.get(env_var, default_path))
+        for key, (env_var, default_path) in assets_paths_specifications.items()
+    }
+    assets_paths = AssetsPaths(**transformered_assets_paths_specifications)
 
     ### 3. validate the configuration ###
     model_name = settings.get("MODEL_NAME", "gpt-5.6-luna")
@@ -111,27 +118,33 @@ def parse_settings(
 
     return (
         connection_settings,
-        terminal_assets_paths,
+        assets_paths,
         configuration,
     )
 
 
-if __name__ == "__main__":
-    settings = read_settings()
-    connection_settings, terminal_assets_paths, configuration = parse_settings(settings)
-    import json
-    from dataclasses import asdict
+def load_asset(asset_path: Path):
+    """
+    Loads the content of an asset file.
+    Args:
+        asset_path (Path): The path to the asset file.
+    Returns:
+        str: The content of the asset file.
+    Raises:
+        FileNotFoundError: If the asset file does not exist.
+        IOError: If there is an error reading the asset file.
+    """
+    if not asset_path.exists():
+        raise FileNotFoundError(f"Asset file not found: {asset_path}")
+    try:
+        with open(asset_path, "r", encoding="utf-8") as f:
+            return f.read()
+    except IOError as e:
+        raise IOError(f"Error reading asset file {asset_path}: {e}")
 
-    print(
-        json.dumps(
-            {
-                "connection_settings": asdict(connection_settings),
-                "terminal_assets_paths": asdict(terminal_assets_paths),
-                "configuration": asdict(configuration),
-            },
-            indent=4,
-        )
-    )
+
+if __name__ == "__main__":
+    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
