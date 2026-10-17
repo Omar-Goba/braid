@@ -2,32 +2,34 @@
 # None
 
 ### LOCAL IMPORTS ###
-import .state as st
+from .state import State, Role, Usage, append_message
 
 ### STATE MANAGEMENT ###
 # None
 
 
-def prepare_turn(stat: st.State, prompt: str) -> st.State:
+### ~~~ FUNCTIONS ~~~ ###
+def prepare_turn(stat: State, prompt: str) -> State:
     """
-    Prepares a new turn in the conversation by appending the user prompt to the state.
+    Prepares a new turn in the conversation by appending the user prompt to the
     Args:
         stat (State): The current state of the conversation.
         prompt (str): The user prompt to append.
     Returns:
         new_state (State): The updated state with the new user prompt.
     """
-    new_state = st.append_message(
+    new_state = append_message(
         content=prompt,
-        role=st.Role.USER,
+        role=Role.USER,
         state=stat,
     )
     return new_state
 
-def complete_turn(state: st.State, reply: tuple[str, int, int]) -> st.State:
+
+def complete_turn(state: State, reply: tuple[str, int, int]) -> State:
     """
     Completes the current turn in the conversation by appending the LLM's response to
-    the state.
+    the
     Args:
         state (State): The current state of the conversation.
         reply (tuple[str, int, int]): A tuple containing the LLM's response text,
@@ -41,13 +43,21 @@ def complete_turn(state: st.State, reply: tuple[str, int, int]) -> st.State:
         > this is subject to change when we do tool calls
     """
     ### update the state with the response ###
-    new_state = st.append_message(
+    new_state = append_message(
         content=reply[0],
-        role=st.Role.ASSISTANT,
-        usage=st.Usage(
+        role=Role.ASSISTANT,
+        usage=Usage(
             input_tokens=reply[1],
             output_tokens=reply[2],
         ),
         state=state,
     )
     return new_state
+
+
+if __name__ == "__main__":
+    ...
+#    __   _,_ /_ __,
+#  _(_/__(_/_/_)(_/(_
+#   _/_
+#  (/
