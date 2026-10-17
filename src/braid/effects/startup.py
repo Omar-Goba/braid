@@ -86,7 +86,7 @@ def parse_settings(
             "assistant_marker_path",
             "./axl/assistant-marker.txt",
         ),
-        "system_prompt_path": ("system_prompt_path", "./axl/system-prompt.txt"),
+        "system_prompt_path": ("system_prompt_path", "./axl/system-prompt.md"),
     }
     transformered_assets_paths_specifications = {
         key: Path(settings.get(env_var, default_path))
