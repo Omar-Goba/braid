@@ -171,8 +171,23 @@ def create_client(connection_settings: ConnectionSettings):
     )
 
 
-def bootstrap() -> State:
-    """"""
+def bootstrap() -> tuple[State, Assets]:
+    """
+    Bootstraps the application by performing the following steps:
+    1. Reads settings from the .env file and environment variables.
+    2. Parses the settings into structured configuration objects.
+    3. Loads all the assets from the specified paths.
+    4. Creates an OpenAI client using the connection settings.
+    5. Initializes the state with the configuration, client, and system prompt.
+    Returns:
+        tuple: A tuple containing:
+            - State: The initialized state of the application.
+            - Assets: The loaded assets.
+    Raises:
+        ValueError: If any required setting is missing or invalid.
+        FileNotFoundError: If any asset file does not exist.
+        IOError: If there is an error reading any asset file.
+    """
     ### 1. Read settings ###
     settings: dict = read_settings()
 
@@ -195,7 +210,7 @@ def bootstrap() -> State:
         config=config, client=client, system_prompt=assets.system_prompt
     )
 
-    return state
+    return state, assets
 
 
 if __name__ == "__main__":
