@@ -58,7 +58,7 @@ def init_state() -> State:
     ### 3. Load all the assets ###
     assets = startup.Assets(
         **{
-            key: startup.load_asset(value)
+            key.replace("_path", ""): startup.load_asset(value)
             for key, value in asdict(assets_paths).items()
         }
     )
