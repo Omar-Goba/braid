@@ -1,6 +1,6 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from dotenv import load_dotenv
 from openai import OpenAI
 from pathlib import Path
@@ -8,7 +8,8 @@ from enum import StrEnum
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .config import Configuration, Model
+from .config import Configuration
+from ..effects import startup
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 DEFAULT_SYSTEM_PROMPT_PATH = "./axl/system-prompt.md"
@@ -47,53 +48,34 @@ class State:
 
 ### ~~~ FUNCTIONS ~~~ ###
 def init_state() -> State:
-    """
-    Provides the inital state
-    Args:
-        None
-    Returns:
-        initial_state (State): the initial state
-    """
+    """"""
+    ### 1. Read settings ###
+    settings: dict = startup.read_settings()
 
-    ### load up the dotenv first ###
-    load_dotenv()
-    base_url: str = os.getenv("LLM_BASE_URL", "")
-    api_key: str = os.getenv("LLM_API_KEY", "")
-    if not (base_url or api_key):
-        raise ValueError(
-            "Critical Env Error: either `LLM_BASE_URL` or `LLM_API_KEY` is missing"
-        )
+    ### 2. parse the settings ###
+    connection_settings, assets_paths, config = startup.parse_settings(settings)
 
-    ### setup the openAi cleint ###
-    client: OpenAI = OpenAI(base_url=base_url, api_key=api_key)
-
-    ### finally the configs ###
-    model_name: Model = Model(os.getenv("MODEL_NAME", DEFUALT_MODEL_NAME))
-    temperature: float = float(os.getenv("TEMPERATURE", DEFUALT_TEMPERATURE))
-    config: Configuration = Configuration(model=model_name, temperature=temperature)
-
-    ### load up the system prompt ###
-    system_prompt_path: Path = Path(
-        os.getenv(
-            "SYSTEM_PROMPT_PATH",
-            DEFAULT_SYSTEM_PROMPT_PATH,
-        )
+    ### 3. Load all the assets ###
+    assets = startup.Assets(
+        **{
+            key: startup.load_asset(value)
+            for key, value in asdict(assets_paths).items()
+        }
     )
-    if not system_prompt_path.is_file():
-        raise FileNotFoundError(
-            f"Expected a file, but path does not exist or is a directory: '{system_prompt_path}'"
-        )
-    system_prompt: str = ""
-    with open(system_prompt_path, "r") as f:
-        system_prompt = f.read()
-    message: Message = Message(role=Role.SYSTEM, content=system_prompt)
 
-    return State(
-        message=message,
-        client=client,
+    ### 4. create the client ###
+    client: OpenAI = startup.create_client(connection_settings)
+
+    ### 5. Finally create the initial state ###
+    state = State(
         config=config,
+        client=client,
+        message=Message(role=Role.SYSTEM, content=assets.system_prompt),
+        usage=None,
         prev_state=None,
     )
+
+    return state
 
 
 def append_state(
