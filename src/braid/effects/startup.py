@@ -122,20 +122,20 @@ def bootstrap() -> StartupResources:
         IOError: If there is an error reading any asset file.
     """
     ### 1. Read settings ###
-    settings: dict = read_settings()
+    raw_settings: dict = read_settings()
 
     ### 2. parse the settings ###
-    connection_settings, assets_paths, config = parse_settings(settings)
+    settings = parse_settings(raw_settings)
 
     ### 3. load the assets ###
-    assets = load_assets(assets_paths)
+    assets = load_assets(settings.assets_paths)
 
     ### 4. create the client ###
-    client: OpenAI = create_client(connection_settings)
+    client: OpenAI = create_client(settings.connection)
 
     ### 5. initialize the state ###
     state: State = init_state(
-        config=config,
+        config=settings.configuration,
         system_prompt=assets.system_prompt,
     )
 
