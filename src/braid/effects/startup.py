@@ -5,11 +5,15 @@ from openai import OpenAI
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from ..core.config import Configuration, Model
+from ..core.config import (
+    Configuration,
+    Model,
+    ConnectionSettings,
+    Settings,
+)
 from ..core.state import State, init_state
 from ..effects.assets import (
     Assets,
-    AssetsPaths,
     parse_assets_paths,
     load_assets,
 )
@@ -19,17 +23,6 @@ from ..effects.assets import (
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
-@dataclass(frozen=True, slots=True)
-class ConnectionSettings:
-    base_url: str
-    api_key: str
-
-
-@dataclass(frozen=True, slots=True)
-class Settings:
-    connection: ConnectionSettings
-    assets_paths: AssetsPaths
-    configuration: Configuration
 
 
 @dataclass(frozen=True, slots=True)

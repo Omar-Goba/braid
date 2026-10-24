@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
+from ..core.config import AssetsPaths
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 ASSETS_PATHS_SPECIFICATIONS = {
@@ -17,14 +18,6 @@ ASSETS_PATHS_SPECIFICATIONS = {
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
-@dataclass(frozen=True, slots=True)
-class AssetsPaths:
-    banner_path: Path
-    user_marker_path: Path
-    assistant_marker_path: Path
-    system_prompt_path: Path
-
-
 @dataclass(frozen=True, slots=True)
 class TerminalAssets:
     banner: str
