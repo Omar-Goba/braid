@@ -1,9 +1,6 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from __future__ import annotations
-from dataclasses import dataclass, asdict
-from dotenv import load_dotenv
-from openai import OpenAI
-from pathlib import Path
+from dataclasses import dataclass
 from enum import StrEnum
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
@@ -38,7 +35,6 @@ class Usage:
 @dataclass(frozen=True, slots=True)
 class State:
     config: Configuration
-    client: OpenAI
     message: Message
     usage: Usage | None = None
     prev_state: State | None = None
@@ -47,21 +43,18 @@ class State:
 ### ~~~ FUNCTIONS ~~~ ###
 def init_state(
     config: Configuration,
-    client: OpenAI,
     system_prompt: str,
 ) -> State:
     """
-    Initializes the state with the provided configuration, client, and system prompt.
+    Initializes the state with the provided configuration, and system prompt.
     Args:
         config (Configuration): The configuration object containing model settings.
-        client (OpenAI): The OpenAI client for making API calls.
         system_prompt (str): The system prompt to initialize the conversation.
     Returns:
         State: The initial state of the conversation.
     """
     state = State(
         config=config,
-        client=client,
         message=Message(role=Role.SYSTEM, content=system_prompt),
         usage=None,
         prev_state=None,
@@ -76,7 +69,6 @@ def append_state(
     *,
     usage: Usage | None = None,
     config: Configuration | None = None,
-    client: OpenAI | None = None,
 ) -> State:
     """
     Simple function that appends one extra state at the end of the current
@@ -85,13 +77,11 @@ def append_state(
         state (State): the latest state we have reached so far
         message (Message): the actual message
         config (Configuration|None): optional configs to switch models mid convo
-        client (OpenAI | None): optional client for switching api keys mid convo
     Returns:
         new_state (State): the new state linked
     """
     new_state = State(
         config=config if config is not None else state.config,
-        client=client if client is not None else state.client,
         usage=usage,
         message=message,
         prev_state=state,
@@ -107,7 +97,6 @@ def append_message(
     *,
     usage: Usage | None = None,
     config: Configuration | None = None,
-    client: OpenAI | None = None,
 ) -> State:
     """
     same as the above one but this one is more user friendly by handling the
@@ -117,7 +106,6 @@ def append_message(
         content (str): the actual string
         role (Role): the role responsible for this string
         config (Configuration|None): optional configs to switch models mid convo
-        client (OpenAI | None): optional client for switching api keys mid convo
     Returns:
         new_state (State): the new state linked
     """
@@ -126,7 +114,6 @@ def append_message(
         message=Message(content=content, role=role),
         usage=usage,
         config=config,
-        client=client,
     )
 
 

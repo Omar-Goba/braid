@@ -2,13 +2,13 @@
 from dataclasses import dataclass, asdict
 from dotenv import dotenv_values
 from openai import OpenAI
-from pathlib import Path
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core.config import Configuration, Model
 from ..core.state import State, init_state
 from ..effects.assets import (
+    Assets,
     AssetsPaths,
     parse_assets_paths,
     load_assets,
@@ -23,6 +23,13 @@ from ..effects.assets import (
 class ConnectionSettings:
     base_url: str
     api_key: str
+
+
+@dataclass(frozen=True, slots=True)
+class StartupResources:
+    state: State
+    client: OpenAI
+    assets: Assets
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
@@ -86,7 +93,7 @@ def parse_settings(
     )
 
 
-def create_client(connection_settings: ConnectionSettings):
+def create_client(connection_settings: ConnectionSettings) -> OpenAI:
     """
     Creates an OpenAI client using the provided connection settings.
     Args:
@@ -100,7 +107,7 @@ def create_client(connection_settings: ConnectionSettings):
     )
 
 
-def bootstrap() -> State:
+def bootstrap() -> StartupResources:
     """
     Bootstraps the application by performing the following steps:
     1. Reads settings from the .env file and environment variables.
@@ -109,9 +116,8 @@ def bootstrap() -> State:
     4. Creates an OpenAI client using the connection settings.
     5. Initializes the state with the configuration, client, and system prompt.
     Returns:
-        tuple: A tuple containing:
-            - State: The initialized state of the application.
-            - Assets: The loaded assets.
+        StartupResources: An object containing the initialized state, OpenAI client,
+        and loaded assets.
     Raises:
         ValueError: If any required setting is missing or invalid.
         FileNotFoundError: If any asset file does not exist.
@@ -132,11 +138,14 @@ def bootstrap() -> State:
     ### 5. initialize the state ###
     state: State = init_state(
         config=config,
-        client=client,
         system_prompt=assets.system_prompt,
     )
 
-    return state
+    return StartupResources(
+        state=state,
+        client=client,
+        assets=assets,
+    )
 
 
 if __name__ == "__main__":
