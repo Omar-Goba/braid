@@ -1,6 +1,5 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
-import dataclasses
 from pathlib import Path
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
