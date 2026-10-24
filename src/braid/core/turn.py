@@ -9,7 +9,7 @@ from .state import State, Role, Usage, append_message
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def prepare_turn(stat: State, prompt: str) -> State:
+def prepare_turn(state: State, prompt: str) -> State:
     """
     Prepares a new turn in the conversation by appending the user prompt to the
     Args:
@@ -21,7 +21,7 @@ def prepare_turn(stat: State, prompt: str) -> State:
     new_state = append_message(
         content=prompt,
         role=Role.USER,
-        state=stat,
+        state=state,
     )
     return new_state
 
