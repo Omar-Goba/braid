@@ -1,5 +1,6 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from __future__ import annotations
+from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -117,6 +118,21 @@ def append_message(
     )
 
 
+def iter_states(state: State) -> Iterator[State]:
+    """
+    This function iterates through the state chain and yields the states in reverse
+    order (from latest to earliest).
+    Args:
+        state (State): the current latest state
+    Yields:
+        State: each state in the chain, starting from the latest and going backwards
+    """
+    current_state = state
+    while current_state is not None:
+        yield current_state
+        current_state = current_state.prev_state
+
+
 def get_conversation(state: State) -> list[dict]:
     """
     This function recovers the entire log of messages given a state
@@ -125,44 +141,16 @@ def get_conversation(state: State) -> list[dict]:
     Returns:
         messages (list[dict]): the actual conversation but in vanila types
     """
+    reversed_messages: list[dict] = []
+    for s in iter_states(state):
+        reversed_messages.append(
+            {
+                "role": s.message.role.value,
+                "content": s.message.content,
+            }
+        )
 
-    ### define the conversion function ###
-    def convert_from_message_to_dict(message: Message) -> dict:
-        """
-        super simple method that converts from the dataclass to dict
-        Args:
-            message (Message): takes a single dataclass instance of type message
-        Returns:
-            (dic): the regular dict
-        """
-        return {"content": message.content, "role": str(message.role)}
-
-    ### init the initial log ###
-    initial_message_log = []
-
-    ### define the recurrsive method ###
-    def get_messages_recursively(state: State, cur_messages: list[dict]) -> list[dict]:
-        """
-        a recursive implementation of the same func
-        Args:
-            state (state): the current state
-            cur_messages (list[dict]): the current list of Messages
-        Returns:
-            prev_messages (list[dict]): one prepended message
-        """
-        ### do the prepend ###
-        prev_messages: list[dict] = [
-            convert_from_message_to_dict(state.message)
-        ] + cur_messages
-
-        ### base case ###
-        if state.prev_state is None:
-            return prev_messages
-
-        ### recursive call ###
-        return get_messages_recursively(state.prev_state, prev_messages)
-
-    return get_messages_recursively(state, initial_message_log)
+    return list(reversed(reversed_messages))
 
 
 if __name__ == "__main__":
