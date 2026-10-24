@@ -64,7 +64,7 @@ def init_state(
     return state
 
 
-def append_state(
+def _append_message(
     state: State,
     message: Message,
     *,
@@ -110,7 +110,7 @@ def append_message(
     Returns:
         new_state (State): the new state linked
     """
-    return append_state(
+    return _append_message(
         state=state,
         message=Message(content=content, role=role),
         usage=usage,
@@ -154,9 +154,7 @@ def get_conversation(state: State) -> list[dict]:
 
 
 if __name__ == "__main__":
-    state_0 = init_state()
-    state_1 = append_message(state=state_0, content="hello", role=Role.USER)
-    print(get_conversation(state_1))
+    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

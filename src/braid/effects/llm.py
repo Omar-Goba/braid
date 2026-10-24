@@ -69,8 +69,7 @@ def call_llm(state: State, client: OpenAI, prompt: str) -> State:
 
 
 if __name__ == "__main__":
-    print("hello")
-    print(call_llm(state.init_state(), "Hello, world!"))
+    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
