@@ -26,6 +26,13 @@ class ConnectionSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class Settings:
+    connection: ConnectionSettings
+    assets_paths: AssetsPaths
+    configuration: Configuration
+
+
+@dataclass(frozen=True, slots=True)
 class StartupResources:
     state: State
     client: OpenAI
@@ -48,7 +55,7 @@ def read_settings(dotenv_path: str | None = None) -> dict:
 
 def parse_settings(
     settings: dict,
-) -> tuple[ConnectionSettings, AssetsPaths, Configuration]:
+) -> Settings:
     """
     Parses the settings dictionary and returns structured configuration objects. This
     function just parses the settings and does not perform any I/O operations.
@@ -60,10 +67,8 @@ def parse_settings(
     Args:
         settings (dict): A dictionary containing the settings to be parsed.
     Returns:
-        tuple: A tuple containing:
-            - ConnectionSettings: The connection settings.
-            - AssetsPaths: The paths to the terminal assets.
-            - Configuration: The configuration settings.
+        Settings: An object containing the parsed connection settings, assets paths,
+        and configuration.
     Raises:
         ValueError: If any required setting is missing or invalid.
     """
@@ -86,10 +91,10 @@ def parse_settings(
     temperature = float(settings.get("TEMPERATURE", 0.0))
     configuration = Configuration(model=model, temperature=temperature)
 
-    return (
-        connection_settings,
-        assets_paths,
-        configuration,
+    return Settings(
+        connection=connection_settings,
+        assets_paths=assets_paths,
+        configuration=configuration,
     )
 
 
