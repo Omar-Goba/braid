@@ -1,11 +1,19 @@
 ### GLOBAL IMPORTS ###
-# None
+from dataclasses import dataclass
 
 ### LOCAL IMPORTS ###
 from .state import State, Role, Usage, append_message
 
 ### STATE MANAGEMENT ###
 # None
+
+
+### ~~~ TYPES DEFINITION ~~~ ###
+@dataclass(frozen=True, slots=True)
+class Reply:
+    text: str
+    input_tokens: int
+    output_tokens: int
 
 
 ### ~~~ FUNCTIONS ~~~ ###
@@ -26,14 +34,14 @@ def prepare_turn(state: State, prompt: str) -> State:
     return new_state
 
 
-def complete_turn(state: State, reply: tuple[str, int, int]) -> State:
+def complete_turn(state: State, reply: Reply) -> State:
     """
     Completes the current turn in the conversation by appending the LLM's response to
     the
     Args:
         state (State): The current state of the conversation.
-        reply (tuple[str, int, int]): A tuple containing the LLM's response text,
-            input tokens, and output tokens.
+        reply (Reply): The LLM's response containing the text, input tokens, and output
+            tokens.
     Returns:
         new_state (State): The updated state with the LLM's response appended.
     Assumption:
@@ -44,11 +52,11 @@ def complete_turn(state: State, reply: tuple[str, int, int]) -> State:
     """
     ### update the state with the response ###
     new_state = append_message(
-        content=reply[0],
+        content=reply.text,
         role=Role.ASSISTANT,
         usage=Usage(
-            input_tokens=reply[1],
-            output_tokens=reply[2],
+            input_tokens=reply.input_tokens,
+            output_tokens=reply.output_tokens,
         ),
         state=state,
     )
