@@ -8,6 +8,11 @@ import os
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core.config import Configuration, Model
 from ..core.state import State, init_state
+from ..effects.assets import (
+    AssetsPaths,
+    parse_assets_paths,
+    load_assets,
+)
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 # None
@@ -18,22 +23,6 @@ from ..core.state import State, init_state
 class ConnectionSettings:
     base_url: str
     api_key: str
-
-
-@dataclass(frozen=True, slots=True)
-class AssetsPaths:
-    banner_path: Path
-    user_marker_path: Path
-    assistant_marker_path: Path
-    system_prompt_path: Path
-
-
-@dataclass(frozen=True, slots=True)
-class Assets:
-    banner: str
-    user_marker: str
-    assistant_marker: str
-    system_prompt: str
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
@@ -50,32 +39,6 @@ def read_settings(dotenv_path: str | None = None) -> dict:
     return {**file_settings, **os.environ}
 
 
-def parse_path(settings: dict, key: str, default: str) -> Path:
-    """
-    Parses a path from the settings dictionary. If the key is not present, it uses the
-    default value. If the value is absent or blank, it raises a ValueError.
-    Args:
-        settings (dict): A dictionary containing the settings.
-        key (str): The key to look for in the settings.
-        default (str): The default value to use if the key is not present.
-    Returns:
-        pathlib.Path: A Path object representing the parsed path.
-    """
-    ### check if the key exists in the settings ###
-    if key not in settings:
-        return Path(default)
-
-    ### get the value from settings ###
-    value = settings[key]
-
-    ### check if the value is absent or is blank ###
-    if not value or value.strip() == "":
-        raise ValueError(f"Invalid value for {key}: {value}")
-
-    ### return the Path object ###
-    return Path(value)
-
-
 def parse_settings(
     settings: dict,
 ) -> tuple[ConnectionSettings, AssetsPaths, Configuration]:
@@ -84,9 +47,9 @@ def parse_settings(
     function just parses the settings and does not perform any I/O operations.
     Furthermore it does not validate the existence of files or the correctness of the
     settings. It does the following:
-    1. Validates the connection settings (base URL and API key).
-    2. Validates the assets paths (banner, user marker, assistant marker).
-    3. Validates the configuration (model name and temperature).
+    1. Validates the connection settings.
+    2. Validates the assets paths.
+    3. Validates the configuration.
     Args:
         settings (dict): A dictionary containing the settings to be parsed.
     Returns:
@@ -105,21 +68,7 @@ def parse_settings(
     connection_settings = ConnectionSettings(base_url=base_url, api_key=api_key)
 
     ### 2. validate the assets paths ###
-    ## 2.1. define the specifications for the assets paths ##
-    assets_paths_specifications = {
-        "banner_path": ("BANNER_PATH", "./axl/banner.txt"),
-        "user_marker_path": ("USER_MARKER_PATH", "./axl/user-marker.txt"),
-        "assistant_marker_path": (
-            "ASSISTANT_MARKER_PATH",
-            "./axl/assistant-marker.txt",
-        ),
-        "system_prompt_path": ("SYSTEM_PROMPT_PATH", "./axl/system-prompt.md"),
-    }
-    transformered_assets_paths_specifications = {
-        key: parse_path(settings, env_var, default_path)
-        for key, (env_var, default_path) in assets_paths_specifications.items()
-    }
-    assets_paths = AssetsPaths(**transformered_assets_paths_specifications)
+    assets_paths = parse_assets_paths(settings)
 
     ### 3. validate the configuration ###
     model_name = settings.get("MODEL_NAME", "gpt-5.6-luna")
@@ -137,26 +86,6 @@ def parse_settings(
     )
 
 
-def load_asset(asset_path: Path):
-    """
-    Loads the content of an asset file.
-    Args:
-        asset_path (Path): The path to the asset file.
-    Returns:
-        str: The content of the asset file.
-    Raises:
-        FileNotFoundError: If the asset file does not exist.
-        IOError: If there is an error reading the asset file.
-    """
-    if not asset_path.exists():
-        raise FileNotFoundError(f"Asset file not found: {asset_path}")
-    try:
-        with open(asset_path, "r", encoding="utf-8") as f:
-            return f.read()
-    except IOError as e:
-        raise IOError(f"Error reading asset file {asset_path}: {e}")
-
-
 def create_client(connection_settings: ConnectionSettings):
     """
     Creates an OpenAI client using the provided connection settings.
@@ -171,7 +100,7 @@ def create_client(connection_settings: ConnectionSettings):
     )
 
 
-def bootstrap() -> tuple[State, Assets]:
+def bootstrap() -> State:
     """
     Bootstraps the application by performing the following steps:
     1. Reads settings from the .env file and environment variables.
@@ -194,23 +123,20 @@ def bootstrap() -> tuple[State, Assets]:
     ### 2. parse the settings ###
     connection_settings, assets_paths, config = parse_settings(settings)
 
-    ### 3. Load all the assets ###
-    assets = Assets(
-        **{
-            key.replace("_path", ""): load_asset(value)
-            for key, value in asdict(assets_paths).items()
-        }
-    )
+    ### 3. load the assets ###
+    assets = load_assets(assets_paths)
 
     ### 4. create the client ###
     client: OpenAI = create_client(connection_settings)
 
     ### 5. initialize the state ###
     state: State = init_state(
-        config=config, client=client, system_prompt=assets.system_prompt
+        config=config,
+        client=client,
+        system_prompt=assets.system_prompt,
     )
 
-    return state, assets
+    return state
 
 
 if __name__ == "__main__":
