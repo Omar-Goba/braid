@@ -11,6 +11,8 @@ from ..core.turn import Reply, prepare_turn, complete_turn
 
 
 ### ~~~ FUNCTIONS ~~~ ###
+
+
 def request_reply(state: State, client: OpenAI) -> Reply:
     """
     Requests a reply from the LLM based on the current state of the conversation.
@@ -34,14 +36,24 @@ def request_reply(state: State, client: OpenAI) -> Reply:
     )
 
     ### get the data we need ###
-    response_text: str = response_object.output[0].content[0].text  # type: ignore
-    input_tokens: int = response_object.usage.input_tokens  # type: ignore
-    output_tokens: int = response_object.usage.output_tokens  # type: ignore
+    response_text: str = response_object.output_text
+    usage = response_object.usage
+
+    ### validate the usage object and extract tokens ###
+    if response_object.status != "completed":
+        raise ValueError(
+            f"LLM call failed with status: {response_object.status}. "
+            f"Response object: {response_object}"
+        )
+    if usage is None:
+        raise ValueError("Usage object is None. Cannot extract token counts.")
+    if response_text.strip() == "":
+        raise ValueError("Response text is empty. Response contains no usable text.")
 
     reply = Reply(
         response_text,
-        input_tokens,
-        output_tokens,
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
     )
 
     return reply
