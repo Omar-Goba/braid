@@ -8,7 +8,7 @@ from openai import OpenAI
 from ..core.state import State, get_conversation
 from ..core.turn import Reply, prepare_turn, complete_turn
 from ..core.errors import ChatError, ChatErrorKind
-from ..core.result import Result, Ok, Err
+from ..core.result import Result, Ok, Err, map, bind
 
 ### STATE MANAGEMENT ###
 # None
@@ -87,9 +87,11 @@ def request_reply(state: State, client: OpenAI) -> Result[Reply, ChatError]:
             input=conversation,  # type: ignore
         )
     except Exception as e:
-        return ChatError(
-            kind=ChatErrorKind.API_REJECTION,
-            message=f"LLM call failed with error: {e}",
+        return Err(
+            ChatError(
+                kind=ChatErrorKind.API_REJECTION,
+                message=f"LLM call failed with error: {e}",
+            )
         )
 
     ### interpret the response and return the result ###
@@ -105,7 +107,8 @@ def call_llm(state: State, client: OpenAI, prompt: str) -> Result[State, ChatErr
         prompt (str): The prompt to send to the LLM.
         model (str): The model to use for the LLM. Defaults to "gpt-4".
     Returns:
-        new_state (State): The new state after the LLM call.
+        Result[State, ChatError]: A Result object containing either a new State object
+            or a ChatError object.
     """
     ### 1. Prepare the turn (pure) ###
     pending_state = prepare_turn(state, prompt)
@@ -114,10 +117,11 @@ def call_llm(state: State, client: OpenAI, prompt: str) -> Result[State, ChatErr
     reply_result: Result[Reply, ChatError] = request_reply(pending_state, client)
 
     ### 3. Complete the turn (pure) ###
-    # new_state = complete_turn(new_state, reply)
-    new_state = reply_result.map(lambda r: complete_turn(state=pending_state, reply=r))
+    new_state_result = map(
+        reply_result, lambda reply: complete_turn(pending_state, reply)
+    )
 
-    return new_state
+    return new_state_result
 
 
 if __name__ == "__main__":
