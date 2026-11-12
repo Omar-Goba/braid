@@ -45,6 +45,28 @@ def is_ok[T, E](result: Result[T, E]) -> TypeIs[Ok[T]]:
     return isinstance(result, Ok)
 
 
+def traverse[T, U, E](
+    values: list[T],
+    func: Callable[[T], Result[U, E]],
+) -> Result[list[U], E]:
+    """"""
+    ### init an empty collection of results ###
+    results: list[U] = []
+
+    ### loop thro the results ###
+    for value in values:
+        ## apply the function ##
+        result = func(value)
+        ## check if the result is an error ##
+        if not is_ok(result):
+            return result
+        ## append the value to the results ##
+        results.append(result.value)
+
+    ### return the results ###
+    return Ok(results)
+
+
 if __name__ == "__main__":
     ...
 #    __   _,_ /_ __,
