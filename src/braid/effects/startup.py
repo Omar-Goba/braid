@@ -1,17 +1,21 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from dataclasses import dataclass, asdict
+from _typeshed import ExcInfo
+from logging import exception
 from dotenv import dotenv_values
 from openai import OpenAI
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
+from ..core.state import State, init_state
+from ..core.errors import StartupError, StartupErrorKind, create_startup_error
+from ..core.result import Result, Ok
+from ..core import result
 from ..core.config import (
     Configuration,
     Model,
     ConnectionSettings,
     Settings,
 )
-from ..core.state import State, init_state
 from ..effects.assets import (
     Assets,
     parse_assets_paths,
@@ -35,7 +39,7 @@ def read_settings(dotenv_path: str | None = None) -> dict:
 
 def parse_settings(
     settings: dict,
-) -> Settings:
+) -> Result[Settings, StartupError]:
     """
     Parses the settings dictionary and returns structured configuration objects. This
     function just parses the settings and does not perform any I/O operations.
@@ -49,14 +53,18 @@ def parse_settings(
     Returns:
         Settings: An object containing the parsed connection settings, assets paths,
         and configuration.
-    Raises:
-        ValueError: If any required setting is missing or invalid.
     """
     ### 1. validate the connection settings ###
     if not (base_url := settings.get("LLM_BASE_URL")):
-        raise ValueError("Missing LLM_BASE_URL in settings")
+        return create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message="Missing LLM_BASE_URL in settings",
+        )
     if not (api_key := settings.get("LLM_API_KEY")):
-        raise ValueError("Missing LLM_API_KEY in settings")
+        return create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message="Missing LLM_API_KEY in settings",
+        )
     connection_settings = ConnectionSettings(base_url=base_url, api_key=api_key)
 
     ### 2. validate the assets paths ###
@@ -67,18 +75,25 @@ def parse_settings(
     try:
         model = Model(model_name)
     except ValueError:
-        raise ValueError(f"Invalid MODEL_NAME: {model_name}")
+        return create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message=f"Invalid MODEL_NAME: {model_name}",
+        )
     temperature = float(settings.get("TEMPERATURE", 0.0))
     configuration = Configuration(model=model, temperature=temperature)
 
-    return Settings(
-        connection=connection_settings,
-        assets_paths=assets_paths,
-        configuration=configuration,
+    return Ok(
+        Settings(
+            connection=connection_settings,
+            assets_paths=assets_paths,
+            configuration=configuration,
+        )
     )
 
 
-def create_client(connection_settings: ConnectionSettings) -> OpenAI:
+def create_client(
+    connection_settings: ConnectionSettings,
+) -> Result[OpenAI, StartupError]:
     """
     Creates an OpenAI client using the provided connection settings.
     Args:
@@ -87,9 +102,18 @@ def create_client(connection_settings: ConnectionSettings) -> OpenAI:
     Returns:
         OpenAI: An instance of the OpenAI client.
     """
-    return OpenAI(
-        base_url=connection_settings.base_url, api_key=connection_settings.api_key
-    )
+    try:
+        return Ok(
+            OpenAI(
+                base_url=connection_settings.base_url,
+                api_key=connection_settings.api_key,
+            )
+        )
+    except Exception as e:
+        return create_startup_error(
+            kind=StartupErrorKind.CLIENT_INIT_FAILURE,
+            message=f"Failed to initialize OpenAI client: {str(e)}",
+        )
 
 
 def bootstrap() -> tuple[State, OpenAI, Assets]:
@@ -112,18 +136,30 @@ def bootstrap() -> tuple[State, OpenAI, Assets]:
     raw_settings: dict = read_settings()
 
     ### 2. parse the settings ###
-    settings = parse_settings(raw_settings)
+    settings: Result[Settings, StartupError] = parse_settings(raw_settings)
 
     ### 3. load the assets ###
-    assets = load_assets(settings.assets_paths)
+    assets: Result[Assets, StartupError] = result.map(
+        settings,
+        lambda setting: load_assets(setting.assets_paths),
+    )
 
     ### 4. create the client ###
-    client: OpenAI = create_client(settings.connection)
+    client: Result[OpenAI, StartupError] = result.bind(
+        settings,
+        lambda s: create_client(s.connection),
+    )
 
     ### 5. initialize the state ###
-    state: State = init_state(
-        config=settings.configuration,
-        system_prompt=assets.system_prompt,
+    state: Result[State, StartupError] = result.bind(
+        settings,
+        lambda s: result.map(
+            assets,
+            lambda a: init_state(
+                s.configuration,
+                a.system_prompt,
+            ),
+        ),
     )
 
     return (state, client, assets)
