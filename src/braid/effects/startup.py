@@ -18,19 +18,6 @@ from ..effects.assets import (
     load_assets,
 )
 
-### ~~~ STATE MANAGEMENT ~~~ ###
-# None
-
-
-### ~~~ TYPE DEFINITION ~~~ ###
-
-
-@dataclass(frozen=True, slots=True)
-class StartupResources:
-    state: State
-    client: OpenAI
-    assets: Assets
-
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
 def read_settings(dotenv_path: str | None = None) -> dict:
@@ -105,7 +92,7 @@ def create_client(connection_settings: ConnectionSettings) -> OpenAI:
     )
 
 
-def bootstrap() -> StartupResources:
+def bootstrap() -> tuple[State, OpenAI, Assets]:
     """
     Bootstraps the application by performing the following steps:
     1. Reads settings from the .env file and environment variables.
@@ -114,8 +101,8 @@ def bootstrap() -> StartupResources:
     4. Creates an OpenAI client using the connection settings.
     5. Initializes the state with the configuration, client, and system prompt.
     Returns:
-        StartupResources: An object containing the initialized state, OpenAI client,
-        and loaded assets.
+        tuple[State, OpenAI, Assets]: A tuple containing the initialized state,
+        the OpenAI client, and the loaded assets.
     Raises:
         ValueError: If any required setting is missing or invalid.
         FileNotFoundError: If any asset file does not exist.
@@ -139,11 +126,7 @@ def bootstrap() -> StartupResources:
         system_prompt=assets.system_prompt,
     )
 
-    return StartupResources(
-        state=state,
-        client=client,
-        assets=assets,
-    )
+    return (state, client, assets)
 
 
 if __name__ == "__main__":
