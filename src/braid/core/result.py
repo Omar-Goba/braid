@@ -41,6 +41,10 @@ def bind[T, U, E](
         return result
 
 
+def is_ok(result: Result) -> bool:
+    return isinstance(result, Ok)
+
+
 if __name__ == "__main__":
     ...
 #    __   _,_ /_ __,
