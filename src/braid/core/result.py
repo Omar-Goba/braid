@@ -8,28 +8,28 @@ from typing import Callable
 
 ### ~~~ TYPES DEFINITION ~~~ ###
 @dataclass(frozen=True, slots=True)
-class Success[T]:
+class Ok[T]:
     value: T
 
-    def map[U](self, func: Callable[[T], U]) -> Success[U]:
-        return Success(func(self.value))
+    def map[U](self, func: Callable[[T], U]) -> Ok[U]:
+        return Ok(func(self.value))
 
     def bind[U, E](self, func: Callable[[T], Result[U, E]]) -> Result[U, E]:
         return func(self.value)
 
 
 @dataclass(frozen=True, slots=True)
-class Failure[E]:
+class Err[E]:
     error: E
 
-    def map[T, U](self, func: Callable[[T], U]) -> Failure[E]:
+    def map[T, U](self, func: Callable[[T], U]) -> Err[E]:
         return self
 
-    def bind[T, U](self, func: Callable[[T], Result[U, E]]) -> Failure[E]:
+    def bind[T, U](self, func: Callable[[T], Result[U, E]]) -> Err[E]:
         return self
 
 
-type Result[T, E] = Success[T] | Failure[E]
+type Result[T, E] = Ok[T] | Err[E]
 
 
 if __name__ == "__main__":
