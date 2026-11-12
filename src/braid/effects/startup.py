@@ -1,18 +1,22 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from _typeshed import ExcInfo
-from logging import exception
 from dotenv import dotenv_values
 from openai import OpenAI
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from ..core.state import State, init_state
-from ..core.errors import StartupError, StartupErrorKind, create_startup_error
-from ..core.result import Result, Ok
-from ..core import result
-from ..core.config import (
+from ..core import (
+    result,
+    errors,
+    StartupError,
+    StartupErrorKind,
+    Ok,
+    Result,
+    State,
     Configuration,
     Model,
+)
+from ..core.state import init_state
+from ..core.config import (
     ConnectionSettings,
     Settings,
 )
@@ -56,12 +60,12 @@ def parse_settings(
     """
     ### 1. validate the connection settings ###
     if not (base_url := settings.get("LLM_BASE_URL")):
-        return create_startup_error(
+        return errors.create_startup_error(
             kind=StartupErrorKind.INVALID_SETTINGS,
             message="Missing LLM_BASE_URL in settings",
         )
     if not (api_key := settings.get("LLM_API_KEY")):
-        return create_startup_error(
+        return errors.create_startup_error(
             kind=StartupErrorKind.INVALID_SETTINGS,
             message="Missing LLM_API_KEY in settings",
         )
@@ -75,7 +79,7 @@ def parse_settings(
     try:
         model = Model(model_name)
     except ValueError:
-        return create_startup_error(
+        return errors.create_startup_error(
             kind=StartupErrorKind.INVALID_SETTINGS,
             message=f"Invalid MODEL_NAME: {model_name}",
         )
@@ -110,13 +114,13 @@ def create_client(
             )
         )
     except Exception as e:
-        return create_startup_error(
+        return errors.create_startup_error(
             kind=StartupErrorKind.CLIENT_INIT_FAILURE,
             message=f"Failed to initialize OpenAI client: {str(e)}",
         )
 
 
-def bootstrap() -> tuple[State, OpenAI, Assets]:
+def bootstrap() -> Result[tuple[State, OpenAI, Assets], StartupError]:
     """
     Bootstraps the application by performing the following steps:
     1. Reads settings from the .env file and environment variables.
@@ -127,42 +131,39 @@ def bootstrap() -> tuple[State, OpenAI, Assets]:
     Returns:
         tuple[State, OpenAI, Assets]: A tuple containing the initialized state,
         the OpenAI client, and the loaded assets.
-    Raises:
-        ValueError: If any required setting is missing or invalid.
-        FileNotFoundError: If any asset file does not exist.
-        IOError: If there is an error reading any asset file.
     """
     ### 1. Read settings ###
     raw_settings: dict = read_settings()
 
     ### 2. parse the settings ###
-    settings: Result[Settings, StartupError] = parse_settings(raw_settings)
+    settings_result: Result[Settings, StartupError] = parse_settings(raw_settings)
+    if not result.is_ok(settings_result):
+        return settings_result
+    settings: Settings = settings_result.value
 
     ### 3. load the assets ###
-    assets: Result[Assets, StartupError] = result.map(
-        settings,
-        lambda setting: load_assets(setting.assets_paths),
-    )
+    assets_results: Result[Assets, StartupError] = load_assets(settings.assets_paths)
+    if not result.is_ok(assets_results):
+        return assets_results
+    assets: Assets = assets_results.value
 
     ### 4. create the client ###
-    client: Result[OpenAI, StartupError] = result.bind(
-        settings,
-        lambda s: create_client(s.connection),
-    )
+    client_result: Result[OpenAI, StartupError] = create_client(settings.connection)
+    if not result.is_ok(client_result):
+        return client_result
+    client: OpenAI = client_result.value
 
     ### 5. initialize the state ###
-    state: Result[State, StartupError] = result.bind(
-        settings,
-        lambda s: result.map(
-            assets,
-            lambda a: init_state(
-                s.configuration,
-                a.system_prompt,
-            ),
-        ),
+    state_result: Result[State, StartupError] = (
+        Ok(  # Never fails, as it just a constructor
+            init_state(settings.configuration, assets.system_prompt)
+        )
     )
+    if not result.is_ok(state_result):
+        return state_result
+    state: State = state_result.value
 
-    return (state, client, assets)
+    return Ok((state, client, assets))
 
 
 if __name__ == "__main__":
