@@ -1,6 +1,6 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, TypeIs
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 # None
@@ -41,7 +41,7 @@ def bind[T, U, E](
         return result
 
 
-def is_ok(result: Result) -> bool:
+def is_ok[T, E](result: Result[T, E]) -> TypeIs[Ok[T]]:
     return isinstance(result, Ok)
 
 
