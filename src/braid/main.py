@@ -10,7 +10,12 @@ from .core import result
 def main() -> int:
     """"""
     ### 1. bootstrap the application ###
-    state, client, assets = startup.bootstrap()
+    startup_results = startup.bootstrap()
+    if not result.is_ok(startup_results):
+        error = startup_results.error
+        terminal.display_error(f"Startup failed: {error.message}")
+        return 1
+    state, client, assets = startup_results.value
     terminal_assets = assets.terminal_assets
 
     ### 2. display the banner ###
