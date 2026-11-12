@@ -1,63 +1,46 @@
 ### GLOBAL IMPORTS ###
 # None
 
+
 ### LOCAL IMPORTS ###
-from llm import call_llm
-import state as st
-
-
-def get_assets() -> dict[str, str]:
-    """
-    Load assets from files and return them as a dictionary.
-    Args:
-        None
-    Returns:
-        dict[str, str]: A dictionary containing the contents of the banner,
-                        user prompt, and assistant prompt.
-    """
-    with open("axl/banner.txt", "r") as f:
-        banner = f.read()
-
-    with open("axl/user-ps.txt", "r") as f:
-        user_ps1 = f.read()
-
-    with open("axl/assistant-ps.txt", "r") as f:
-        assistant_ps1 = f.read()
-
-    return {
-        "banner": banner,
-        "user_ps1": user_ps1,
-        "assistant_ps1": assistant_ps1,
-    }
+from .effects import startup, terminal, llm
+from .core import result
 
 
 def main() -> int:
     """"""
-    ### get the assets ###
-    assets = get_assets()
-    banner, user_ps1, assistant_ps1 = assets.values()
+    ### 1. bootstrap the application ###
+    state, client, assets = startup.bootstrap()
+    terminal_assets = assets.terminal_assets
 
-    ### init the state ###
-    state = st.init_state()
+    ### 2. display the banner ###
+    terminal.display_banner(terminal_assets.banner)
 
-    ### print the banner ###
-    print(banner)
-
-    ### !!! main loop !!! ###
+    ### 3. main loop ###
     while True:
-        ### get user input ###
-        user_input = input(user_ps1)
+        ### 4. read user input ###
+        user_input = terminal.read_prompt(terminal_assets.user_marker)
 
-        ### check for exit command ###
-        if user_input.lower().strip() == "\exit":
-            print("Goodbye...")
+        ### 5. check for special command ###
+        if user_input.lower() in ["exit", "quit"]:
+            terminal.display_status("Exiting the application...")
             break
+        elif user_input.lower() in ["help", "?"]:
+            terminal.display_status("Available commands: help, exit, quit")
+            continue
+        elif not user_input.strip():
+            continue
 
-        ### call the llm ###
-        state = call_llm(state, user_input)
+        ### 6. make the call ###
+        outcome = llm.call_llm(state, client, user_input)
 
-        ### print the assistant output ###
-        print(assistant_ps1 + state.message.content)
+        ### 7. handle the result ###
+        if not result.is_ok(outcome):
+            error = outcome.error
+            terminal.display_error(f"Error: {error.message}")
+            continue
+        state = outcome.value
+        terminal.display_output(terminal_assets.assistant_marker, state.message.content)
 
     return 0
 
