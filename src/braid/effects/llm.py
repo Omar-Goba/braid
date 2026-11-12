@@ -1,5 +1,4 @@
 ### GLOBAL IMPORTS ###
-import re
 from openai.types.responses import Response
 from openai import OpenAI
 
@@ -8,7 +7,7 @@ from openai import OpenAI
 from ..core.state import State, get_conversation
 from ..core.turn import Reply, prepare_turn, complete_turn
 from ..core.errors import ChatError, ChatErrorKind, create_chat_error
-from ..core.result import Result, Ok, Err, map
+from ..core.result import Result, Ok, map
 
 ### STATE MANAGEMENT ###
 # None
@@ -43,9 +42,8 @@ def interpret_response(response: Response) -> Result[Reply, ChatError]:
         )
     if response_text.strip() == "":
         return create_chat_error(
-                kind=ChatErrorKind.INVALID_RESPONSE,
-                message="Response text is empty. Response contains no usable text.",
-            )
+            kind=ChatErrorKind.INVALID_RESPONSE,
+            message="Response text is empty. Response contains no usable text.",
         )
 
     ### construct the reply object ###
@@ -83,9 +81,9 @@ def request_reply(state: State, client: OpenAI) -> Result[Reply, ChatError]:
         )
     except Exception as e:
         return create_chat_error(
-                kind=ChatErrorKind.API_REJECTION,
-                message=f"LLM call failed with error: {e}",
-            )
+            kind=ChatErrorKind.API_REJECTION,
+            message=f"LLM call failed with error: {e}",
+        )
 
     ### interpret the response and return the result ###
     result: Result = interpret_response(response_object)
