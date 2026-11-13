@@ -19,6 +19,7 @@ def main() -> int:
     terminal_assets = assets.terminal_assets
 
     ### 2. display the banner ###
+    terminal.enter_screen()
     terminal.display_banner(terminal_assets.banner)
 
     ### 3. main loop ###
@@ -46,6 +47,9 @@ def main() -> int:
             continue
         state = outcome.value
         terminal.display_output(terminal_assets.assistant_marker, state.message.content)
+
+    ### 8. exit the application ###
+    terminal.leave_screen()
 
     return 0
 

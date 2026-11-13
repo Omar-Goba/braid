@@ -1,11 +1,31 @@
 ### GLOBAL IMPORTS ###
-# None
+from sys import stdout
 
 ### LOCAL IMPORTS ###
 # None
 
 ### STATE MANAGEMENT ###
-# None
+ESCAPE = "\x1b"
+
+
+def enter_screen() -> None:
+    """
+    switch to the alternate screen buffer
+    """
+    stdout.write(f"{ESCAPE}[?1049h")
+    stdout.flush()
+
+    return None
+
+
+def leave_screen() -> None:
+    """
+    switch back to the normal screen buffer
+    """
+    stdout.write(f"{ESCAPE}[?1049l")
+    stdout.flush()
+
+    return None
 
 
 def display_banner(banner: str) -> None:
