@@ -1,8 +1,8 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
 from sys import stdout
-import os
 import textwrap
+import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core import State, Role, state
@@ -95,7 +95,15 @@ def wrap_text(text: str, width: int) -> list[str]:
 
 
 def build_prompt_buffer(prompt_marker: str, width: int) -> list[str]:
-    """Wrap the prompt and leave a cell available for the input cursor."""
+    """
+    Wrap the prompt and leave a cell available for the input cursor.
+    Args:
+        prompt_marker (str): The string to display as the prompt at the bottom of the screen.
+        width (int): The width of the terminal in characters.
+    Returns:
+        list[str]: A list of strings representing the wrapped prompt lines, with an
+        additional empty line if the last line is full.
+    """
     rows = wrap_text(prompt_marker, width)
     if len(rows[-1]) >= width:
         rows.append("")
