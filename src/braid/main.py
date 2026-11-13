@@ -62,18 +62,28 @@ def main() -> int:
     state, client, assets = startup_results.value
     terminal_assets = assets.terminal_assets
 
-    ### 2. display the banner ###
     terminal.enter_screen()
-    terminal.display_banner(terminal_assets.banner)
-
-    ### 3. main loop ###
     try:
-        main_loop(state, client, assets)
-    except KeyboardInterrupt, EOFError:
-        pass
+        width, height = terminal.get_terminal_size()
+        screen = terminal.build_screen(
+            width=width,
+            height=height,
+            banner=terminal_assets.banner,
+            prompt_marker=terminal_assets.user_marker,
+        )
+        terminal.draw_screen(screen)
+        terminal.position_input_cursor(
+            width=width,
+            height=height,
+            prompt_marker=terminal_assets.user_marker,
+        )
 
-    ### 4. exit the application ###
-    terminal.leave_screen()
+        input()
+
+    except KeyboardInterrupt:
+        terminal.display_status("KeyboardInterrupt received. Exiting...")
+    finally:
+        terminal.leave_screen()
 
     return 0
 
