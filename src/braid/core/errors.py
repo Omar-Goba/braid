@@ -20,6 +20,11 @@ class StartupErrorKind(Enum):
     CLIENT_INIT_FAILURE = "client_init_failure"
 
 
+class TerminalErrorKind(Enum):
+    INVALID_SIZE = "invalid_size"
+    IO_FAILURE = "io_failure"
+
+
 @dataclass(frozen=True, slots=True)
 class ChatError:
     kind: ChatErrorKind
@@ -29,6 +34,12 @@ class ChatError:
 @dataclass(frozen=True, slots=True)
 class StartupError:
     kind: StartupErrorKind
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class TerminalError:
+    kind: TerminalErrorKind
     message: str
 
 
@@ -55,6 +66,18 @@ def create_startup_error(kind: StartupErrorKind, message: str) -> Err[StartupErr
         Err[StartupError]: An Err result containing the StartupError object.
     """
     return Err(StartupError(kind=kind, message=message))
+
+
+def create_terminal_error(kind: TerminalErrorKind, message: str) -> Err[TerminalError]:
+    """
+    Creates a TerminalError object and wraps it in an Err result.
+    Args:
+        kind (TerminalErrorKind): The kind of terminal error that occurred.
+        message (str): A descriptive message about the error.
+    Returns:
+        Err[TerminalError]: An Err result containing the TerminalError object.
+    """
+    return Err(TerminalError(kind=kind, message=message))
 
 
 if __name__ == "__main__":
