@@ -76,7 +76,7 @@ def main_loop(state: State, client: llm.OpenAI, assets: startup.Assets) -> resul
         if user_input.lower() in ["exit", "quit"]:
             break
         elif user_input.lower() in ["help", "?"]:
-            status = "Available commands: help, exit, quit"
+            status = "Commands: help, exit, quit | Scroll: Ctrl-K up, Ctrl-J down"
             continue
         elif not user_input.strip():
             continue

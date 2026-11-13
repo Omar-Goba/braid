@@ -29,12 +29,16 @@ class Buffer:
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 ESCAPE = "\x1b"
-ANSI_SEQUENCE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)")
+ANSI_SEQUENCE = re.compile(
+    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)"
+)
 SGR_SEQUENCE = re.compile(r"\x1b\[[0-9;:]*m\Z")
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def terminal_io[**P, T](operation: Callable[P, T]) -> Callable[P, Result[T, TerminalError]]:
+def terminal_io[**P, T](
+    operation: Callable[P, T],
+) -> Callable[P, Result[T, TerminalError]]:
     """
     Convert terminal I/O failures into terminal error results.
     Args:
@@ -42,12 +46,15 @@ def terminal_io[**P, T](operation: Callable[P, T]) -> Callable[P, Result[T, Term
     Returns:
         Callable: An operation returning Ok or Err.
     """
+
     @wraps(operation)
     def wrapped(*args: P.args, **kwargs: P.kwargs) -> Result[T, TerminalError]:
         try:
             return Ok(operation(*args, **kwargs))
         except (OSError, ValueError, termios.error) as e:
-            return create_terminal_error(TerminalErrorKind.IO_FAILURE, f"Terminal I/O failed: {e}")
+            return create_terminal_error(
+                TerminalErrorKind.IO_FAILURE, f"Terminal I/O failed: {e}"
+            )
 
     return wrapped
 
@@ -105,10 +112,14 @@ def get_terminal_size() -> Result[TerminalSize, TerminalError]:
     try:
         size = os.get_terminal_size(stdout.fileno())
     except (OSError, ValueError) as e:
-        return create_terminal_error(TerminalErrorKind.IO_FAILURE, f"Cannot read terminal size: {e}")
+        return create_terminal_error(
+            TerminalErrorKind.IO_FAILURE, f"Cannot read terminal size: {e}"
+        )
 
     if size.columns <= 0 or size.lines <= 0:
-        return create_terminal_error(TerminalErrorKind.INVALID_SIZE, "Terminal size must be positive integers.")
+        return create_terminal_error(
+            TerminalErrorKind.INVALID_SIZE, "Terminal size must be positive integers."
+        )
 
     return Ok((size.columns, size.lines))
 
@@ -176,7 +187,9 @@ def wrap_text(text: str, width: int) -> Result[list[str], TerminalError]:
         Result[list[str], TerminalError]: Wrapped rows or a size error.
     """
     if width <= 0:
-        return create_terminal_error(TerminalErrorKind.INVALID_SIZE, "Wrapping width must be positive.")
+        return create_terminal_error(
+            TerminalErrorKind.INVALID_SIZE, "Wrapping width must be positive."
+        )
     return Ok(_wrap_text(text, width))
 
 
@@ -221,7 +234,9 @@ def _build_prompt_buffer(prompt_marker: str, width: int) -> list[str]:
     return rows
 
 
-def build_prompt_buffer(prompt_marker: str, width: int) -> Result[list[str], TerminalError]:
+def build_prompt_buffer(
+    prompt_marker: str, width: int
+) -> Result[list[str], TerminalError]:
     """
     Wrap a prompt and reserve room for the input cursor.
     Args:
@@ -231,7 +246,9 @@ def build_prompt_buffer(prompt_marker: str, width: int) -> Result[list[str], Ter
         Result[list[str], TerminalError]: Prompt rows or a size error.
     """
     if width < 2:
-        return create_terminal_error(TerminalErrorKind.INVALID_SIZE, "Terminal is too narrow for input.")
+        return create_terminal_error(
+            TerminalErrorKind.INVALID_SIZE, "Terminal is too narrow for input."
+        )
     return Ok(_build_prompt_buffer(prompt_marker, width))
 
 
@@ -260,7 +277,9 @@ def build_buffer(
     ### unpack everything ###
     width, height = terminal_size
     if width < 2 or height <= 0:
-        return create_terminal_error(TerminalErrorKind.INVALID_SIZE, "Terminal dimensions are too small.")
+        return create_terminal_error(
+            TerminalErrorKind.INVALID_SIZE, "Terminal dimensions are too small."
+        )
     banner, user_marker, assistant_marker = (
         terminal_assets.banner,
         terminal_assets.user_marker,
@@ -288,7 +307,10 @@ def build_buffer(
     ### wrap the fixed prompt separately from the scrollable content ###
     user_prompt_buffer = _build_prompt_buffer(user_marker, width)
     if len(user_prompt_buffer) >= height:
-        return create_terminal_error(TerminalErrorKind.INVALID_SIZE, "Terminal is too short for the prompt and conversation.")
+        return create_terminal_error(
+            TerminalErrorKind.INVALID_SIZE,
+            "Terminal is too short for the prompt and conversation.",
+        )
 
     virtual_buffer = content_buffer + user_prompt_buffer
 
@@ -308,7 +330,9 @@ def build_buffer(
 
 
 @terminal_io
-def draw_buffer(terminal_size: TerminalSize, buffer: Buffer, scroll_offset: int = 0) -> None:
+def draw_buffer(
+    terminal_size: TerminalSize, buffer: Buffer, scroll_offset: int = 0
+) -> None:
     """
     Draw the virtual screen buffer to the terminal, ensuring that it fits within the
     visible area of the terminal. The function handles cursor positioning, line
@@ -397,7 +421,9 @@ def position_input_cursor(terminal_size: TerminalSize, prompt_marker: str) -> No
 
 
 @terminal_io
-def draw_input(terminal_size: TerminalSize, prompt_marker: str, text: str, cursor: int) -> None:
+def draw_input(
+    terminal_size: TerminalSize, prompt_marker: str, text: str, cursor: int
+) -> None:
     """
     Draw the prompt and a horizontally scrolling input line.
     Args:
@@ -415,7 +441,10 @@ def draw_input(terminal_size: TerminalSize, prompt_marker: str, text: str, curso
     prompt_width = display_width(prompt)
     capacity = width - prompt_width - 1
     start = 0
-    while start < cursor and sum(character_width(c) for c in text[start:cursor]) > capacity:
+    while (
+        start < cursor
+        and sum(character_width(c) for c in text[start:cursor]) > capacity
+    ):
         start += 1
     visible = ""
     used = 0
@@ -426,11 +455,15 @@ def draw_input(terminal_size: TerminalSize, prompt_marker: str, text: str, curso
         visible += char
         used += cells
     column = prompt_width + sum(character_width(c) for c in text[start:cursor]) + 1
-    stdout.write(f"{ESCAPE}[{height};1H{ESCAPE}[2K{prompt}{visible}{ESCAPE}[{height};{column}H")
+    stdout.write(
+        f"{ESCAPE}[{height};1H{ESCAPE}[2K{prompt}{visible}{ESCAPE}[{height};{column}H"
+    )
     stdout.flush()
 
 
-def _read_input(redraw: Callable[[str, int, int], Result[int, TerminalError]]) -> Result[str, TerminalError]:
+def _read_input(
+    redraw: Callable[[str, int, int], Result[int, TerminalError]],
+) -> Result[str, TerminalError]:
     """
     Read an editable input line without scrolling the terminal.
     Args:
@@ -438,7 +471,7 @@ def _read_input(redraw: Callable[[str, int, int], Result[int, TerminalError]]) -
     Returns:
         Result[str, TerminalError]: The submitted input or a drawing error.
     Effect:
-        Reads keys and temporarily switches the terminal to cbreak mode.
+        Reads keys in cbreak mode; Ctrl-J and Ctrl-K scroll the transcript.
     """
     fd = stdin.fileno()
     original = termios.tcgetattr(fd)
@@ -448,6 +481,10 @@ def _read_input(redraw: Callable[[str, int, int], Result[int, TerminalError]]) -
     decoder = codecs.getincrementaldecoder("utf-8")("replace")
     try:
         tty.setcbreak(fd)
+        ### preserve Enter as carriage return so Ctrl-J remains distinguishable ###
+        input_mode = termios.tcgetattr(fd)
+        input_mode[0] &= ~termios.ICRNL
+        termios.tcsetattr(fd, termios.TCSANOW, input_mode)
         drawn = redraw(text, cursor, scroll_offset)
         if not result.is_ok(drawn):
             return drawn
@@ -469,8 +506,12 @@ def _read_input(redraw: Callable[[str, int, int], Result[int, TerminalError]]) -
                 if not text:
                     raise EOFError
                 text = text[:cursor] + text[cursor + 1 :]
-            elif data in (b"\r", b"\n"):
+            elif data == b"\r":
                 return Ok(text)
+            elif data == b"\n":
+                scroll_offset = max(0, scroll_offset - 1)
+            elif data == b"\x0b":
+                scroll_offset += 1
             elif data in (b"\x7f", b"\x08"):
                 if cursor:
                     text = text[: cursor - 1] + text[cursor:]
@@ -516,7 +557,9 @@ def _read_input(redraw: Callable[[str, int, int], Result[int, TerminalError]]) -
         termios.tcsetattr(fd, termios.TCSADRAIN, original)
 
 
-def read_input(redraw: Callable[[str, int, int], Result[int, TerminalError]]) -> Result[str | None, TerminalError]:
+def read_input(
+    redraw: Callable[[str, int, int], Result[int, TerminalError]],
+) -> Result[str | None, TerminalError]:
     """
     Read an editable line and report expected terminal failures as Results.
     Args:
@@ -528,12 +571,17 @@ def read_input(redraw: Callable[[str, int, int], Result[int, TerminalError]]) ->
     """
     try:
         if not stdin.isatty():
-            return create_terminal_error(TerminalErrorKind.IO_FAILURE, "Braid requires an interactive input terminal.")
+            return create_terminal_error(
+                TerminalErrorKind.IO_FAILURE,
+                "Braid requires an interactive input terminal.",
+            )
         return _read_input(redraw)
     except (KeyboardInterrupt, EOFError):
         return Ok(None)
     except (OSError, ValueError, termios.error) as e:
-        return create_terminal_error(TerminalErrorKind.IO_FAILURE, f"Terminal input failed: {e}")
+        return create_terminal_error(
+            TerminalErrorKind.IO_FAILURE, f"Terminal input failed: {e}"
+        )
 
 
 if __name__ == "__main__":
@@ -573,7 +621,9 @@ if __name__ == "__main__":
             if not result.is_ok(drawn):
                 raise SystemExit(drawn.error.message)
 
-            def redraw(text: str, cursor: int, scroll_offset: int) -> Result[int, TerminalError]:
+            def redraw(
+                text: str, cursor: int, scroll_offset: int
+            ) -> Result[int, TerminalError]:
                 """
                 Draw the preview input and report the available scroll range.
                 Args:
