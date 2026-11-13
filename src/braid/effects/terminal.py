@@ -12,6 +12,10 @@ def enter_screen() -> None:
     """
     switch to the alternate screen buffer
     """
+    ### check if we are tty ###
+    if not stdout.isatty():
+        return None
+
     stdout.write(f"{ESCAPE}[?1049h")
     stdout.flush()
 
@@ -22,6 +26,10 @@ def leave_screen() -> None:
     """
     switch back to the normal screen buffer
     """
+    ### check if we are tty ###
+    if not stdout.isatty():
+        return None
+
     stdout.write(f"{ESCAPE}[?1049l")
     stdout.flush()
 
