@@ -1,7 +1,13 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
+from collections.abc import Callable
 from dataclasses import dataclass
-from sys import stdout
-import textwrap
+from sys import stdin, stdout
+import unicodedata
+import termios
+import select
+import codecs
+import tty
+import re
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
@@ -21,6 +27,8 @@ class Buffer:
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 ESCAPE = "\x1b"
+ANSI_SEQUENCE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)")
+SGR_SEQUENCE = re.compile(r"\x1b\[[0-9;:]*m\Z")
 
 
 ### ~~~ FUNCTIONS ~~~ ###
@@ -73,25 +81,83 @@ def get_terminal_size() -> TerminalSize:
 
 def wrap_text(text: str, width: int) -> list[str]:
     """
-    Wrap text into terminal rows while preserving explicit line breaks and spaces.
-    Width is measured in characters; terminal display widths are not handled yet.
+    Wrap text into terminal rows, preserving line breaks and ANSI SGR styling.
+    Args:
+        text (str): The text to wrap.
+        width (int): The available width in terminal cells.
+    Returns:
+        list[str]: The wrapped rows, with styling reset at each row boundary.
     """
     if width <= 0:
         raise ValueError("Wrapping width must be positive.")
 
-    wrapper = textwrap.TextWrapper(
-        width=width,
-        expand_tabs=False,
-        replace_whitespace=False,
-        drop_whitespace=False,
-        break_long_words=True,
-        break_on_hyphens=False,
-    )
     rows: list[str] = []
-    for line in text.split("\n"):
-        rows.extend(wrapper.wrap(line) or [""])
+    current = ""
+    columns = 0
+    styles: list[str] = []
+    index = 0
+    while index < len(text):
+        match = ANSI_SEQUENCE.match(text, index)
+        if match:
+            sequence = match.group()
+            index = match.end()
+            if SGR_SEQUENCE.fullmatch(sequence):
+                params = sequence[2:-1].split(";")
+                if params[0] in ("", "0"):
+                    styles = []
+                styles.append(sequence)
+                current += sequence
+            continue
+
+        char = text[index]
+        index += 1
+        if char == "\n":
+            rows.append(current + (f"{ESCAPE}[0m" if styles else ""))
+            current = "".join(styles)
+            columns = 0
+            continue
+        if char == "\t":
+            char = " "
+        if ord(char) < 32 or 0x7F <= ord(char) < 0xA0:
+            continue
+        char_width = character_width(char)
+        if char_width > width:
+            char, char_width = "�", 1
+        if columns + char_width > width:
+            rows.append(current + (f"{ESCAPE}[0m" if styles else ""))
+            current = "".join(styles)
+            columns = 0
+        current += char
+        columns += char_width
+
+    rows.append(current + (f"{ESCAPE}[0m" if styles else ""))
 
     return rows
+
+
+def character_width(char: str) -> int:
+    """
+    Measure a character in terminal cells.
+    Args:
+        char (str): One Unicode character.
+    Returns:
+        int: Zero for combining characters, two for wide characters, otherwise one.
+    """
+    if unicodedata.category(char) in ("Mn", "Me", "Cf"):
+        return 0
+    return 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+
+
+def display_width(text: str) -> int:
+    """
+    Measure visible terminal cells without counting ANSI control sequences.
+    Args:
+        text (str): A single terminal row.
+    Returns:
+        int: The number of visible cells.
+    """
+    plain = ANSI_SEQUENCE.sub("", text)
+    return sum(character_width(char) for char in plain)
 
 
 def build_prompt_buffer(prompt_marker: str, width: int) -> list[str]:
@@ -104,8 +170,10 @@ def build_prompt_buffer(prompt_marker: str, width: int) -> list[str]:
         list[str]: A list of strings representing the wrapped prompt lines, with an
         additional empty line if the last line is full.
     """
+    if width < 2:
+        raise ValueError("Terminal is too narrow for input.")
     rows = wrap_text(prompt_marker, width)
-    if len(rows[-1]) >= width:
+    if display_width(rows[-1]) >= width - 1:
         rows.append("")
     return rows
 
@@ -131,7 +199,6 @@ def build_buffer(
         position.
     ASSUMPTIONS:
         1. we assume the dimensions are strictly positive integers.
-        2. widths are measured in characters, without ANSI or wide-character handling.
     """
     ### unpack everything ###
     width, height = terminal_size
@@ -225,12 +292,11 @@ def draw_buffer(terminal_size: TerminalSize, buffer: Buffer) -> None:
         stdout.write(f"{ESCAPE}[2K")
 
         ## remove trailing spaces for better visibility ##
-        visible_line = line.rstrip(" ")
+        visible_line = line
 
         ## On the last line dont print the bottom right cell ##
         if row_number == height:
-            bottom_right_cell_index = max(0, terminal_size[0] - 1)
-            visible_line = visible_line[:bottom_right_cell_index]
+            visible_line = wrap_text(visible_line, max(1, terminal_size[0] - 1))[0]
 
         ## finally draw ##
         stdout.write(visible_line)
@@ -255,13 +321,116 @@ def position_input_cursor(terminal_size: TerminalSize, prompt_marker: str) -> No
     if not stdout.isatty():
         return None
     prompt_rows = build_prompt_buffer(prompt_marker, width)
-    column = len(prompt_rows[-1]) + 1
+    column = display_width(prompt_rows[-1]) + 1
 
     stdout.write(f"{ESCAPE}[{height};{column}H")
 
     stdout.flush()
 
     return None
+
+
+def draw_input(terminal_size: TerminalSize, prompt_marker: str, text: str, cursor: int) -> None:
+    """
+    Draw the prompt and a horizontally scrolling input line.
+    Args:
+        terminal_size (TerminalSize): The terminal width and height.
+        prompt_marker (str): The prompt marker to display.
+        text (str): The editable user input.
+        cursor (int): The character index of the input cursor.
+    Returns:
+        None
+    Effect:
+        Updates the terminal's input row and cursor position.
+    """
+    width, height = terminal_size
+    prompt = build_prompt_buffer(prompt_marker, width)[-1]
+    prompt_width = display_width(prompt)
+    capacity = width - prompt_width - 1
+    start = 0
+    while start < cursor and sum(character_width(c) for c in text[start:cursor]) > capacity:
+        start += 1
+    visible = ""
+    used = 0
+    for char in text[start:]:
+        cells = character_width(char)
+        if used + cells > capacity:
+            break
+        visible += char
+        used += cells
+    column = prompt_width + sum(character_width(c) for c in text[start:cursor]) + 1
+    stdout.write(f"{ESCAPE}[{height};1H{ESCAPE}[2K{prompt}{visible}{ESCAPE}[{height};{column}H")
+    stdout.flush()
+
+
+def read_input(redraw: Callable[[str, int], None]) -> str:
+    """
+    Read an editable input line without scrolling the terminal.
+    Args:
+        redraw (Callable): Draws the current input and cursor position.
+    Returns:
+        str: The submitted input line.
+    Effect:
+        Reads keys and temporarily switches the terminal to cbreak mode.
+    """
+    if not stdin.isatty():
+        raise OSError("Braid requires an interactive input terminal.")
+    fd = stdin.fileno()
+    original = termios.tcgetattr(fd)
+    text = ""
+    cursor = 0
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    try:
+        tty.setcbreak(fd)
+        redraw(text, cursor)
+        while True:
+            ready, _, _ = select.select([fd], [], [], 0.1)
+            if not ready:
+                redraw(text, cursor)
+                continue
+            data = os.read(fd, 1)
+            if not data:
+                raise EOFError
+            if data == b"\x03":
+                raise KeyboardInterrupt
+            if data == b"\x04":
+                if not text:
+                    raise EOFError
+                text = text[:cursor] + text[cursor + 1 :]
+            elif data in (b"\r", b"\n"):
+                return text
+            elif data in (b"\x7f", b"\x08"):
+                if cursor:
+                    text = text[: cursor - 1] + text[cursor:]
+                    cursor -= 1
+            elif data == b"\x01":
+                cursor = 0
+            elif data == b"\x05":
+                cursor = len(text)
+            elif data == b"\x1b":
+                sequence = b""
+                while len(sequence) < 16 and select.select([fd], [], [], 0.03)[0]:
+                    sequence += os.read(fd, 1)
+                    if sequence.startswith(b"[") and sequence[-1:] in b"ABCDEFGHF~":
+                        break
+                if sequence == b"[D":
+                    cursor = max(0, cursor - 1)
+                elif sequence == b"[C":
+                    cursor = min(len(text), cursor + 1)
+                elif sequence in (b"[H", b"[1~", b"[7~", b"OH"):
+                    cursor = 0
+                elif sequence in (b"[F", b"[4~", b"[8~", b"OF"):
+                    cursor = len(text)
+                elif sequence == b"[3~":
+                    text = text[:cursor] + text[cursor + 1 :]
+            else:
+                char = decoder.decode(data)
+                if char and all(c.isprintable() for c in char):
+                    text = text[:cursor] + char + text[cursor:]
+                    cursor += len(char)
+            redraw(text, cursor)
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, original)
 
 
 if __name__ == "__main__":

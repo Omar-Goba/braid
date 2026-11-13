@@ -24,15 +24,33 @@ def main_loop(state: State, client: llm.OpenAI, assets: startup.Assets) -> int:
     terminal_assets = assets.terminal_assets
     status = ""
     while True:
-        ### draw the latest conversation and position the input cursor ###
-        terminal_size = terminal.get_terminal_size()
-        buffer = terminal.build_buffer(terminal_size, terminal_assets, state, status=status)
-        terminal.draw_buffer(terminal_size, buffer)
-        terminal.position_input_cursor(terminal_size, terminal_assets.user_marker)
-        status = ""
+        ### redraw the screen when the input or terminal size changes ###
+        last_draw = None
 
-        ### 1. read user input ###
-        user_input = input()
+        def redraw(text: str, cursor: int) -> None:
+            """
+            Draw the conversation and current input.
+            Args:
+                text (str): The current input text.
+                cursor (int): The input cursor position.
+            Returns:
+                None
+            Effect:
+                Reads the terminal size and writes to the terminal.
+            """
+            nonlocal last_draw
+            terminal_size = terminal.get_terminal_size()
+            current_draw = (terminal_size, text, cursor)
+            if current_draw == last_draw:
+                return
+            buffer = terminal.build_buffer(terminal_size, terminal_assets, state, status=status)
+            terminal.draw_buffer(terminal_size, buffer)
+            terminal.draw_input(terminal_size, terminal_assets.user_marker, text, cursor)
+            last_draw = current_draw
+
+        ### read an editable input without scrolling the conversation ###
+        user_input = terminal.read_input(redraw)
+        status = ""
 
         ### 2. check for special command ###
         if user_input.lower() in ["exit", "quit"]:
