@@ -642,6 +642,8 @@ def read_input(
 
 
 if __name__ == "__main__":
+    from .assets import load_assets, parse_assets_paths
+
     size_result = get_terminal_size()
     if not result.is_ok(size_result):
         raise SystemExit(size_result.error.message)
@@ -663,9 +665,14 @@ if __name__ == "__main__":
         "its pretty nice outside ngl",
         Role.ASSISTANT,
     )
-    buffer_result = build_buffer(
-        terminal_size, TerminalAssets("BRAID", "you >", "assistant >"), s
-    )
+    paths_result = parse_assets_paths({})
+    if not result.is_ok(paths_result):
+        raise SystemExit(paths_result.error.message)
+    assets_result = load_assets(paths_result.value)
+    if not result.is_ok(assets_result):
+        raise SystemExit(assets_result.error.message)
+    terminal_assets = assets_result.value.terminal_assets
+    buffer_result = build_buffer(terminal_size, terminal_assets, s)
     if not result.is_ok(buffer_result):
         raise SystemExit(buffer_result.error.message)
     buffer = buffer_result.value
@@ -693,7 +700,7 @@ if __name__ == "__main__":
                 drawn = draw_buffer(terminal_size, buffer, scroll_offset)
                 if not result.is_ok(drawn):
                     return drawn
-                input_drawn = draw_input(terminal_size, "you >", text, cursor)
+                input_drawn = draw_input(terminal_size, terminal_assets.user_marker, text, cursor)
                 if not result.is_ok(input_drawn):
                     return input_drawn
                 available = terminal_size[1] - len(buffer.user_prompt_buffer)

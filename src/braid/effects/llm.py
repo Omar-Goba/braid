@@ -1,6 +1,8 @@
 ### GLOBAL IMPORTS ###
 from openai.types.responses import Response
+from threading import Thread
 from openai import OpenAI
+from queue import Queue
 
 
 ### LOCAL IMPORTS ###
@@ -125,6 +127,61 @@ def call_llm(state: State, client: OpenAI, prompt: str) -> Result[State, ChatErr
     )
 
     return new_state_result
+
+
+def _run_request(
+    state: State,
+    client: OpenAI,
+    prompt: str,
+    responses: Queue[Result[State, ChatError]],
+) -> None:
+    """
+    Run the LLM request and send its result to the terminal owner.
+    Args:
+        state (State): The current state of the conversation.
+        client (OpenAI): The client used to make the request.
+        prompt (str): The user's prompt.
+        responses (Queue): The queue receiving the request outcome.
+    Returns:
+        None
+    Effect:
+        Calls the LLM and sends an outcome through the queue.
+    """
+    try:
+        responses.put(call_llm(state, client, prompt))
+    except BaseException as e:
+        responses.put(
+            create_chat_error(
+                kind=ChatErrorKind.UNEXPECTED_FAILURE,
+                message=f"Unexpected model request failure: {e}",
+            )
+        )
+
+
+def start_request(
+    state: State, client: OpenAI, prompt: str
+) -> Result[Queue[Result[State, ChatError]], ChatError]:
+    """
+    Start an LLM request in the background.
+    Args:
+        state (State): The current state of the conversation.
+        client (OpenAI): The client used to make the request.
+        prompt (str): The user's prompt.
+    Returns:
+        Result[Queue[Result[State, ChatError]], ChatError]: A queue for the request
+        result, or an error if the worker could not start.
+    Effect:
+        Starts a background thread that performs the request.
+    """
+    responses: Queue[Result[State, ChatError]] = Queue(maxsize=1)
+    try:
+        Thread(target=_run_request, args=(state, client, prompt, responses), daemon=True).start()
+    except Exception as e:
+        return create_chat_error(
+            kind=ChatErrorKind.UNEXPECTED_FAILURE,
+            message=f"Unable to start model request: {e}",
+        )
+    return Ok(responses)
 
 
 if __name__ == "__main__":

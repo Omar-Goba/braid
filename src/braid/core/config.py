@@ -23,6 +23,7 @@ class AssetsPaths:
     user_marker_path: Path
     assistant_marker_path: Path
     system_prompt_path: Path
+    throbber_path: Path = Path("./axl/throbber.json")
 
 
 @dataclass(frozen=True, slots=True)

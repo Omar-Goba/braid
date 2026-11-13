@@ -1,12 +1,14 @@
 ### GLOBAL IMPORTS ###
 from sys import stderr, stdout
 from functools import partial
+from queue import Empty
 
 
 ### LOCAL IMPORTS ###
 from .effects import startup, terminal, llm
-from .core import result, State
+from .core import result, State, Role
 from .core.errors import TerminalError
+from .core.state import append_message
 
 
 def main_loop(state: State, client: llm.OpenAI, assets: startup.Assets) -> result.Result[int, TerminalError]:
@@ -50,8 +52,39 @@ def main_loop(state: State, client: llm.OpenAI, assets: startup.Assets) -> resul
         elif not user_input.strip():
             continue
 
-        ### 3. make the call ###
-        outcome = llm.call_llm(state, client, user_input)
+        ### 3. clear the input and show the pending message ###
+        display_state = append_message(state, user_input, Role.USER)
+        throbber = terminal_assets.throbber
+        frame_index = 0
+        status = f"{throbber.frames[frame_index]} weaving..."
+        drawn = terminal.render_frame(
+            "", 0, 0, terminal_assets=terminal_assets, cur_state=display_state, status=status
+        )
+        if not result.is_ok(drawn):
+            return drawn
+
+        ### run the model call without letting the worker write to the terminal ###
+        request_result = llm.start_request(state, client, user_input)
+        if not result.is_ok(request_result):
+            status = f"Error: {request_result.error.message}"
+            continue
+        responses = request_result.value
+
+        ### animate until the model returns ###
+        while True:
+            try:
+                response = responses.get(timeout=throbber.interval / 1000)
+                break
+            except Empty:
+                frame_index = (frame_index + 1) % len(throbber.frames)
+                status = f"{throbber.frames[frame_index]} weaving..."
+                drawn = terminal.render_frame(
+                    "", 0, 0, terminal_assets=terminal_assets, cur_state=display_state, status=status
+                )
+                if not result.is_ok(drawn):
+                    return drawn
+
+        outcome = response
 
         ### 4. handle the result ###
         if not result.is_ok(outcome):

@@ -12,6 +12,7 @@ class ChatErrorKind(Enum):
     TIMEOUT = "timeout"
     API_REJECTION = "api_rejection"
     INVALID_RESPONSE = "invalid_response"
+    UNEXPECTED_FAILURE = "unexpected_failure"
 
 
 class StartupErrorKind(Enum):
