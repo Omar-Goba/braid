@@ -461,15 +461,63 @@ def draw_input(
     stdout.flush()
 
 
+def render_frame(
+    text: str,
+    cursor: int,
+    scroll_offset: int,
+    *,
+    terminal_assets: TerminalAssets,
+    cur_state: State,
+    status: str = "",
+) -> Result[int, TerminalError]:
+    """
+    Render the conversation and input and calculate the available scroll range.
+    Args:
+        text (str): The current input text.
+        cursor (int): The input cursor position.
+        scroll_offset (int): The number of conversation rows to scroll up.
+        terminal_assets (TerminalAssets): The assets used in the terminal.
+        cur_state (State): The current state of the conversation.
+        status (str): An optional status to display after the conversation.
+    Returns:
+        Result[int, TerminalError]: The maximum scroll offset or a terminal error.
+    Effect:
+        Reads the terminal size and writes the frame to the terminal.
+    """
+    ### 1. get the terminal size ###
+    terminal_size_result = get_terminal_size()
+    if not result.is_ok(terminal_size_result):
+        return terminal_size_result
+    terminal_size = terminal_size_result.value
+
+    ### 2. build the virtual buffer ###
+    buffer_result = build_buffer(terminal_size, terminal_assets, cur_state, status=status)
+    if not result.is_ok(buffer_result):
+        return buffer_result
+    buffer = buffer_result.value
+
+    ### 3. draw the buffer and input ###
+    draw_result = draw_buffer(terminal_size, buffer, scroll_offset)
+    if not result.is_ok(draw_result):
+        return draw_result
+    input_result = draw_input(terminal_size, terminal_assets.user_marker, text, cursor)
+    if not result.is_ok(input_result):
+        return input_result
+
+    ### 4. calculate the maximum scroll offset ###
+    available = terminal_size[1] - len(buffer.user_prompt_buffer)
+    return Ok(max(0, len(buffer.content_buffer) - available))
+
+
 def _read_input(
     redraw: Callable[[str, int, int], Result[int, TerminalError]],
-) -> Result[str, TerminalError]:
+) -> Result[str | None, TerminalError]:
     """
     Read an editable input line without scrolling the terminal.
     Args:
         redraw (Callable): Draws the input and scroll offset; returns the maximum offset.
     Returns:
-        Result[str, TerminalError]: The submitted input or a drawing error.
+        Result[str | None, TerminalError]: Submitted input, None on exit, or an error.
     Effect:
         Reads keys in cbreak mode; Ctrl-J and Ctrl-K scroll the transcript.
     """
@@ -489,22 +537,31 @@ def _read_input(
         if not result.is_ok(drawn):
             return drawn
         scroll_offset = min(scroll_offset, drawn.value)
+        size_result = get_terminal_size()
+        if not result.is_ok(size_result):
+            return size_result
+        last_size = size_result.value
         while True:
             ready, _, _ = select.select([fd], [], [], 0.1)
             if not ready:
-                drawn = redraw(text, cursor, scroll_offset)
-                if not result.is_ok(drawn):
-                    return drawn
-                scroll_offset = min(scroll_offset, drawn.value)
+                size_result = get_terminal_size()
+                if not result.is_ok(size_result):
+                    return size_result
+                if size_result.value != last_size:
+                    last_size = size_result.value
+                    drawn = redraw(text, cursor, scroll_offset)
+                    if not result.is_ok(drawn):
+                        return drawn
+                    scroll_offset = min(scroll_offset, drawn.value)
                 continue
             data = os.read(fd, 1)
             if not data:
-                raise EOFError
+                return Ok(None)
             if data == b"\x03":
-                raise KeyboardInterrupt
+                return Ok(None)
             if data == b"\x04":
                 if not text:
-                    raise EOFError
+                    return Ok(None)
                 text = text[:cursor] + text[cursor + 1 :]
             elif data == b"\r":
                 return Ok(text)

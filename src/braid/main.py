@@ -1,5 +1,6 @@
 ### GLOBAL IMPORTS ###
 from sys import stderr, stdout
+from functools import partial
 
 
 ### LOCAL IMPORTS ###
@@ -25,45 +26,13 @@ def main_loop(state: State, client: llm.OpenAI, assets: startup.Assets) -> resul
     terminal_assets = assets.terminal_assets
     status = ""
     while True:
-        ### redraw the screen when the input or terminal size changes ###
-        last_draw = None
-        max_scroll = 0
-
-        def redraw(text: str, cursor: int, scroll_offset: int) -> result.Result[int, TerminalError]:
-            """
-            Draw the conversation and current input.
-            Args:
-                text (str): The current input text.
-                cursor (int): The input cursor position.
-                scroll_offset (int): Number of transcript rows to scroll up.
-            Returns:
-                Result[int, TerminalError]: Maximum scroll offset or a terminal error.
-            Effect:
-                Reads the terminal size and writes to the terminal.
-            """
-            nonlocal last_draw, max_scroll
-            size_result = terminal.get_terminal_size()
-            if not result.is_ok(size_result):
-                return size_result
-            terminal_size = size_result.value
-            current_draw = (terminal_size, text, cursor, scroll_offset)
-            if current_draw == last_draw:
-                return result.Ok(max_scroll)
-            buffer_result = terminal.build_buffer(terminal_size, terminal_assets, state, status=status)
-            if not result.is_ok(buffer_result):
-                return buffer_result
-            buffer = buffer_result.value
-            max_scroll = max(0, len(buffer.content_buffer) - (terminal_size[1] - len(buffer.user_prompt_buffer)))
-            draw_result = terminal.draw_buffer(terminal_size, buffer, scroll_offset)
-            if not result.is_ok(draw_result):
-                return draw_result
-            input_result = terminal.draw_input(terminal_size, terminal_assets.user_marker, text, cursor)
-            if not result.is_ok(input_result):
-                return input_result
-            last_draw = current_draw
-            return result.Ok(max_scroll)
-
         ### read an editable input without scrolling the conversation ###
+        redraw = partial(
+            terminal.render_frame,
+            terminal_assets=terminal_assets,
+            cur_state=state,
+            status=status,
+        )
         input_result = terminal.read_input(redraw)
         if not result.is_ok(input_result):
             return input_result
@@ -90,6 +59,7 @@ def main_loop(state: State, client: llm.OpenAI, assets: startup.Assets) -> resul
             status = f"Error: {error.message}"
             continue
         state = outcome.value
+        status = ""
 
     return result.Ok(0)
 
