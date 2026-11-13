@@ -67,9 +67,12 @@ def main() -> int:
     terminal.display_banner(terminal_assets.banner)
 
     ### 3. main loop ###
-    exit_code = main_loop(state, client, assets)
+    try:
+        main_loop(state, client, assets)
+    except KeyboardInterrupt, EOFError:
+        pass
 
-    ### 8. exit the application ###
+    ### 4. exit the application ###
     terminal.leave_screen()
 
     return 0
