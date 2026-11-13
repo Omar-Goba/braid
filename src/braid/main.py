@@ -11,7 +11,9 @@ from .core.errors import TerminalError
 from .core.state import append_message
 
 
-def main_loop(state: State, client: llm.OpenAI, assets: startup.Assets) -> result.Result[int, TerminalError]:
+def main_loop(
+    state: State, client: llm.OpenAI, assets: startup.Assets
+) -> result.Result[int, TerminalError]:
     """
     Main loop of the application.
     1. Read user input
@@ -28,7 +30,7 @@ def main_loop(state: State, client: llm.OpenAI, assets: startup.Assets) -> resul
     terminal_assets = assets.terminal_assets
     status = ""
     while True:
-        ### read an editable input without scrolling the conversation ###
+        ### 1. read an editable input without scrolling the conversation ###
         redraw = partial(
             terminal.render_frame,
             terminal_assets=terminal_assets,
@@ -58,7 +60,12 @@ def main_loop(state: State, client: llm.OpenAI, assets: startup.Assets) -> resul
         frame_index = 0
         status = f"{throbber.frames[frame_index]} weaving..."
         drawn = terminal.render_frame(
-            "", 0, 0, terminal_assets=terminal_assets, cur_state=display_state, status=status
+            "",
+            0,
+            0,
+            terminal_assets=terminal_assets,
+            cur_state=display_state,
+            status=status,
         )
         if not result.is_ok(drawn):
             return drawn
@@ -79,7 +86,12 @@ def main_loop(state: State, client: llm.OpenAI, assets: startup.Assets) -> resul
                 frame_index = (frame_index + 1) % len(throbber.frames)
                 status = f"{throbber.frames[frame_index]} weaving..."
                 drawn = terminal.render_frame(
-                    "", 0, 0, terminal_assets=terminal_assets, cur_state=display_state, status=status
+                    "",
+                    0,
+                    0,
+                    terminal_assets=terminal_assets,
+                    cur_state=display_state,
+                    status=status,
                 )
                 if not result.is_ok(drawn):
                     return drawn
