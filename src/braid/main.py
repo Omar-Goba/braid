@@ -58,7 +58,7 @@ def main_loop(
         display_state = append_message(state, user_input, Role.USER)
         throbber = terminal_assets.throbber
         frame_index = 0
-        status = f"{throbber.frames[frame_index]} weaving..."
+        status = throbber.frames[frame_index]
         drawn = terminal.render_frame(
             "",
             0,
@@ -84,7 +84,7 @@ def main_loop(
                 break
             except Empty:
                 frame_index = (frame_index + 1) % len(throbber.frames)
-                status = f"{throbber.frames[frame_index]} weaving..."
+                status = throbber.frames[frame_index]
                 drawn = terminal.render_frame(
                     "",
                     0,
