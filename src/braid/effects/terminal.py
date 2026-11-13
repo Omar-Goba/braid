@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from sys import stdout
 import os
+import textwrap
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core import State, Role, state
@@ -70,10 +71,43 @@ def get_terminal_size() -> TerminalSize:
     return size.columns, size.lines
 
 
+def wrap_text(text: str, width: int) -> list[str]:
+    """
+    Wrap text into terminal rows while preserving explicit line breaks and spaces.
+    Width is measured in characters; terminal display widths are not handled yet.
+    """
+    if width <= 0:
+        raise ValueError("Wrapping width must be positive.")
+
+    wrapper = textwrap.TextWrapper(
+        width=width,
+        expand_tabs=False,
+        replace_whitespace=False,
+        drop_whitespace=False,
+        break_long_words=True,
+        break_on_hyphens=False,
+    )
+    rows: list[str] = []
+    for line in text.split("\n"):
+        rows.extend(wrapper.wrap(line) or [""])
+
+    return rows
+
+
+def build_prompt_buffer(prompt_marker: str, width: int) -> list[str]:
+    """Wrap the prompt and leave a cell available for the input cursor."""
+    rows = wrap_text(prompt_marker, width)
+    if len(rows[-1]) >= width:
+        rows.append("")
+    return rows
+
+
 def build_buffer(
     terminal_size: TerminalSize,
     terminal_assets: TerminalAssets,
     cur_state: State,
+    *,
+    status: str = "",
 ) -> Buffer:
     """
     build a virtual screen buffer that will hold all the conversation plus the banner
@@ -89,8 +123,7 @@ def build_buffer(
         position.
     ASSUMPTIONS:
         1. we assume the dimensions are strictly positive integers.
-        2. we assume the conversation messages are single-line for simplicity.
-        3. we assume the terminal supports ANSI escape sequences.
+        2. widths are measured in characters, without ANSI or wide-character handling.
     """
     ### unpack everything ###
     width, height = terminal_size
@@ -108,65 +141,27 @@ def build_buffer(
         )
     )[::-1]  # reverse the order to have the latest message at the bottom
 
-    ### calculate the virtual buffer height ###
-    banner_height = len(banner.splitlines())
-    conversation_height = len(
-        conversation
-    )  # assuming no multi-line messages for simplicity; TODO:
-    user_marker_height = len(user_marker.splitlines())
-    virtual_buffer_height: int = (
-        banner_height + conversation_height + user_marker_height
-    )
-
-    ### init the buffer ###
-    virtual_buffer: list[str] = [" " * width for _ in range(virtual_buffer_height)]
-
-    ### insert the banner ###
-    banner_lines = banner.splitlines()
-    for i, line in enumerate(banner_lines):
-        if i >= virtual_buffer_height:
-            break
-        virtual_buffer[i] = line[:width].ljust(width)
-
-    ### insert the conversation ###
-    for i, s in enumerate(conversation):
-        ### get the message from the state ###
+    ### wrap the banner and conversation into terminal rows ###
+    content_buffer: list[str] = wrap_text(banner, width) if banner else []
+    for s in conversation:
         msg = s.message
-        ## get the marker ###
         marker = user_marker if msg.role == Role.USER else assistant_marker
+        separator = "" if not marker or marker[-1].isspace() else " "
+        content_buffer.extend(wrap_text(f"{marker}{separator}{msg.content}", width))
+    if status:
+        content_buffer.extend(wrap_text(status, width))
 
-        ## write to the buffer ##
-        buffer_index = i + banner_height
-        buffer_value = f"{marker} {msg.content}"[:width].ljust(width)
-        virtual_buffer[buffer_index] = buffer_value
+    ### wrap the fixed prompt separately from the scrollable content ###
+    user_prompt_buffer = build_prompt_buffer(user_marker, width)
+    if len(user_prompt_buffer) >= height:
+        raise ValueError("Terminal is too short for the prompt and conversation.")
 
-    content_buffer: list[str] = virtual_buffer[
-        banner_height : banner_height + conversation_height
-    ]
-
-    ### insert the prompt marker ###
-    user_marker_lines = user_marker.splitlines()
-    user_marker_start = virtual_buffer_height - user_marker_height
-    for i, line in enumerate(user_marker_lines):
-        ## calc the index and value ##
-        buffer_index = user_marker_start + i
-        buffer_value = line[:width].ljust(width)
-
-        ## save in the virtual buffer ##
-        virtual_buffer[buffer_index] = buffer_value
-    user_prompt_buffer: list[str] = virtual_buffer[user_marker_start:]
+    virtual_buffer = content_buffer + user_prompt_buffer
 
     ### scale the virtual buffer with padding if needed ###
-    missing_rows: int = height - virtual_buffer_height
+    missing_rows: int = height - len(virtual_buffer)
     if missing_rows > 0:
         virtual_buffer = [" " * width] * missing_rows + virtual_buffer
-    """
-    we are adding the missing rows to the top of the virtual buffer to ensure that the
-    content is always aligned to the bottom of the terminal. this way, when we draw the
-    buffer, the conversation will always appear above the user prompt, and the user
-    prompt will always be at the bottom of the terminal, regardless of the terminal
-    size. 
-    """
 
     ### construct the buffer ###
     buffer: Buffer = Buffer(
@@ -226,7 +221,7 @@ def draw_buffer(terminal_size: TerminalSize, buffer: Buffer) -> None:
 
         ## On the last line dont print the bottom right cell ##
         if row_number == height:
-            bottom_right_cell_index = max(0, len(line) - 1)
+            bottom_right_cell_index = max(0, terminal_size[0] - 1)
             visible_line = visible_line[:bottom_right_cell_index]
 
         ## finally draw ##
@@ -251,7 +246,8 @@ def position_input_cursor(terminal_size: TerminalSize, prompt_marker: str) -> No
     width, height = terminal_size
     if not stdout.isatty():
         return None
-    column = min(len(prompt_marker) + 1, width)
+    prompt_rows = build_prompt_buffer(prompt_marker, width)
+    column = len(prompt_rows[-1]) + 1
 
     stdout.write(f"{ESCAPE}[{height};{column}H")
 
@@ -283,13 +279,17 @@ if __name__ == "__main__":
         terminal_size, TerminalAssets("BRAID", "you >", "assistant >"), s
     )
     use_alternate_screen()
-    while True:
-        draw_buffer(terminal_size, buffer)
-        position_input_cursor(terminal_size, "you >")
-        user_input = input()
-        if user_input.lower() in ["exit", "quit"]:
-            break
-    restore_normal_screen()
+    try:
+        while True:
+            draw_buffer(terminal_size, buffer)
+            position_input_cursor(terminal_size, "you >")
+            user_input = input()
+            if user_input.lower() in ["exit", "quit"]:
+                break
+    except (KeyboardInterrupt, EOFError):
+        pass
+    finally:
+        restore_normal_screen()
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

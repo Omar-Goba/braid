@@ -1,5 +1,5 @@
 ### GLOBAL IMPORTS ###
-# None
+from sys import stderr, stdout
 
 
 ### LOCAL IMPORTS ###
@@ -21,18 +21,24 @@ def main_loop(state: State, client: llm.OpenAI, assets: startup.Assets) -> int:
     Returns:
         int: Exit code of the application (0 for success, 1 for failure).
     """
+    terminal_assets = assets.terminal_assets
+    status = ""
     while True:
-        terminal_assets = assets.terminal_assets
+        ### draw the latest conversation and position the input cursor ###
+        terminal_size = terminal.get_terminal_size()
+        buffer = terminal.build_buffer(terminal_size, terminal_assets, state, status=status)
+        terminal.draw_buffer(terminal_size, buffer)
+        terminal.position_input_cursor(terminal_size, terminal_assets.user_marker)
+        status = ""
 
         ### 1. read user input ###
-        user_input = terminal.read_prompt(terminal_assets.user_marker)
+        user_input = input()
 
         ### 2. check for special command ###
         if user_input.lower() in ["exit", "quit"]:
-            terminal.display_status("Exiting the application...")
             break
         elif user_input.lower() in ["help", "?"]:
-            terminal.display_status("Available commands: help, exit, quit")
+            status = "Available commands: help, exit, quit"
             continue
         elif not user_input.strip():
             continue
@@ -43,10 +49,9 @@ def main_loop(state: State, client: llm.OpenAI, assets: startup.Assets) -> int:
         ### 4. handle the result ###
         if not result.is_ok(outcome):
             error = outcome.error
-            terminal.display_error(f"Error: {error.message}")
+            status = f"Error: {error.message}"
             continue
         state = outcome.value
-        terminal.display_output(terminal_assets.assistant_marker, state.message.content)
 
     return 0
 
@@ -57,35 +62,21 @@ def main() -> int:
     startup_results = startup.bootstrap()
     if not result.is_ok(startup_results):
         error = startup_results.error
-        terminal.display_error(f"Startup failed: {error.message}")
+        print(f"Startup failed: {error.message}", file=stderr)
         return 1
     state, client, assets = startup_results.value
-    terminal_assets = assets.terminal_assets
 
-    terminal.enter_screen()
+    if not stdout.isatty():
+        print("Braid requires an interactive terminal.", file=stderr)
+        return 1
+
+    terminal.use_alternate_screen()
     try:
-        width, height = terminal.get_terminal_size()
-        screen = terminal.build_screen(
-            width=width,
-            height=height,
-            banner=terminal_assets.banner,
-            prompt_marker=terminal_assets.user_marker,
-        )
-        terminal.draw_screen(screen)
-        terminal.position_input_cursor(
-            width=width,
-            height=height,
-            prompt_marker=terminal_assets.user_marker,
-        )
-
-        input()
-
-    except KeyboardInterrupt:
-        terminal.display_status("KeyboardInterrupt received. Exiting...")
+        return main_loop(state, client, assets)
+    except (KeyboardInterrupt, EOFError):
+        return 0
     finally:
-        terminal.leave_screen()
-
-    return 0
+        terminal.restore_normal_screen()
 
 
 if __name__ == "__main__":
