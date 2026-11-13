@@ -33,53 +33,56 @@ class Assets:
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
-def parse_path(settings: dict, key: str, default: str) -> Path:
+def parse_path(settings: dict, key: str, default: str) -> Result[Path, StartupError]:
     """
     Parses a path from the settings dictionary. If the key is not present, it uses the
-    default value. If the value is absent or blank, it raises a ValueError.
+    default value. If the value is absent or blank, it returns an error.
     Args:
         settings (dict): A dictionary containing the settings.
         key (str): The key to look for in the settings.
         default (str): The default value to use if the key is not present.
     Returns:
-        pathlib.Path: A Path object representing the parsed path.
+        Result[Path, StartupError]: The parsed path or an invalid-settings error.
     """
     ### check if the key exists in the settings ###
     if key not in settings:
-        return Path(default)
+        return Ok(Path(default))
 
     ### get the value from settings ###
     value = settings[key]
 
     ### check if the value is absent or is blank ###
-    if not value or value.strip() == "":
-        raise ValueError(f"Invalid value for {key}: {value}")
+    if not isinstance(value, str) or not value.strip() or "\x00" in value:
+        return errors.create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message=f"Invalid path for {key}.",
+        )
 
     ### return the Path object ###
-    return Path(value)
+    return Ok(Path(value))
 
 
-def parse_assets_paths(settings: dict) -> AssetsPaths:
+def parse_assets_paths(settings: dict) -> Result[AssetsPaths, StartupError]:
     """
     Parses the asset paths from the settings dictionary and returns an AssetsPaths
     object. It uses the ASSETS_PATHS_SPECIFICATIONS to determine the keys and default
     values for each asset path. If a key is not present in the settings, it uses the
-    default value. If a value is absent or blank, it raises a ValueError.
+    default value. If a value is absent or blank, it returns an error.
     Args:
         settings (dict): A dictionary containing the settings.
     Returns:
-        AssetsPaths: An object containing the parsed asset paths.
-    Raises:
-        ValueError: If any asset path value is absent or blank.
+        Result[AssetsPaths, StartupError]: The parsed paths or an error.
     """
     ### define the specifications for the assets paths ###
-    transformed_assets_paths_specifications = {
-        key: parse_path(settings, env_var, default_path)
-        for key, (env_var, default_path) in ASSETS_PATHS_SPECIFICATIONS.items()
-    }
+    paths: dict[str, Path] = {}
+    for key, (env_var, default_path) in ASSETS_PATHS_SPECIFICATIONS.items():
+        path_result = parse_path(settings, env_var, default_path)
+        if not result.is_ok(path_result):
+            return path_result
+        paths[key] = path_result.value
 
     ### return the AssetsPaths object ###
-    return AssetsPaths(**transformed_assets_paths_specifications)
+    return Ok(AssetsPaths(**paths))
 
 
 def load_asset(asset_path: Path) -> Result[str, StartupError]:
@@ -88,17 +91,17 @@ def load_asset(asset_path: Path) -> Result[str, StartupError]:
     Args:
         asset_path (Path): The path to the asset file.
     Returns:
-        str: The content of the asset file.
+        Result[str, StartupError]: The content of the asset file or an error.
     """
-    if not asset_path.exists():
+    try:
+        with open(asset_path, "r", encoding="utf-8") as f:
+            return Ok(f.read())
+    except FileNotFoundError:
         return errors.create_startup_error(
             kind=StartupErrorKind.ASSETS_LOAD_FAILURE,
             message=f"Asset file not found: {asset_path}",
         )
-    try:
-        with open(asset_path, "r", encoding="utf-8") as f:
-            return Ok(f.read())
-    except IOError as e:
+    except (OSError, ValueError, UnicodeError) as e:
         return errors.create_startup_error(
             kind=StartupErrorKind.ASSETS_LOAD_FAILURE,
             message=f"Error reading asset file {asset_path}: {e}",
@@ -111,7 +114,7 @@ def load_assets(assets_paths: AssetsPaths) -> Result[Assets, StartupError]:
     Args:
         assets_paths (AssetsPaths): An object containing the paths to the asset files.
     Returns:
-        Assets: An object containing the loaded assets.
+        Result[Assets, StartupError]: The loaded assets or an asset-load error.
     """
     ### load the terminal assets and the system prompt ###
     all_assets_result = result.traverse(

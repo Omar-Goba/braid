@@ -1,6 +1,7 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dotenv import dotenv_values
 from openai import OpenAI
+import math
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
@@ -28,17 +29,22 @@ from ..effects.assets import (
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
-def read_settings(dotenv_path: str | None = None) -> dict:
+def read_settings(dotenv_path: str | None = None) -> Result[dict, StartupError]:
     """
     Reads settings from a .env file and environment variables.
     Args:
         dotenv_path (str | None): Path to the .env file. If None, defaults to ".env".
     Returns:
-        dict: A dictionary containing the combined settings from the .env file and
-        environment variables.
+        Result[dict, StartupError]: The combined settings or a read error.
     """
-    file_settings = dotenv_values(dotenv_path if dotenv_path is not None else ".env")
-    return {**file_settings, **os.environ}
+    try:
+        file_settings = dotenv_values(dotenv_path if dotenv_path is not None else ".env")
+        return Ok({**file_settings, **os.environ})
+    except (OSError, ValueError, UnicodeError) as e:
+        return errors.create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message=f"Unable to read settings: {e}",
+        )
 
 
 def parse_settings(
@@ -47,8 +53,7 @@ def parse_settings(
     """
     Parses the settings dictionary and returns structured configuration objects. This
     function just parses the settings and does not perform any I/O operations.
-    Furthermore it does not validate the existence of files or the correctness of the
-    settings. It does the following:
+    It does not check whether asset files exist. It does the following:
     1. Validates the connection settings.
     2. Validates the assets paths.
     3. Validates the configuration.
@@ -59,12 +64,14 @@ def parse_settings(
         and configuration.
     """
     ### 1. validate the connection settings ###
-    if not (base_url := settings.get("LLM_BASE_URL")):
+    base_url = settings.get("LLM_BASE_URL")
+    if not isinstance(base_url, str) or not base_url.strip():
         return errors.create_startup_error(
             kind=StartupErrorKind.INVALID_SETTINGS,
             message="Missing LLM_BASE_URL in settings",
         )
-    if not (api_key := settings.get("LLM_API_KEY")):
+    api_key = settings.get("LLM_API_KEY")
+    if not isinstance(api_key, str) or not api_key.strip():
         return errors.create_startup_error(
             kind=StartupErrorKind.INVALID_SETTINGS,
             message="Missing LLM_API_KEY in settings",
@@ -72,18 +79,32 @@ def parse_settings(
     connection_settings = ConnectionSettings(base_url=base_url, api_key=api_key)
 
     ### 2. validate the assets paths ###
-    assets_paths = parse_assets_paths(settings)
+    assets_paths_result = parse_assets_paths(settings)
+    if not result.is_ok(assets_paths_result):
+        return assets_paths_result
+    assets_paths = assets_paths_result.value
 
     ### 3. validate the configuration ###
     model_name = settings.get("MODEL_NAME", "gpt-5.6-luna")
     try:
         model = Model(model_name)
-    except ValueError:
+    except (ValueError, TypeError):
         return errors.create_startup_error(
             kind=StartupErrorKind.INVALID_SETTINGS,
             message=f"Invalid MODEL_NAME: {model_name}",
         )
-    temperature = float(settings.get("TEMPERATURE", 0.0))
+    try:
+        temperature = float(settings.get("TEMPERATURE", 0.0))
+    except (ValueError, TypeError, OverflowError):
+        return errors.create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message="TEMPERATURE must be a finite number.",
+        )
+    if not math.isfinite(temperature):
+        return errors.create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message="TEMPERATURE must be a finite number.",
+        )
     configuration = Configuration(model=model, temperature=temperature)
 
     return Ok(
@@ -133,7 +154,10 @@ def bootstrap() -> Result[tuple[State, OpenAI, Assets], StartupError]:
         the OpenAI client, and the loaded assets.
     """
     ### 1. Read settings ###
-    raw_settings: dict = read_settings()
+    raw_settings_result = read_settings()
+    if not result.is_ok(raw_settings_result):
+        return raw_settings_result
+    raw_settings = raw_settings_result.value
 
     ### 2. parse the settings ###
     settings_result: Result[Settings, StartupError] = parse_settings(raw_settings)

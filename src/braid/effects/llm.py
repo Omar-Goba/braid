@@ -25,9 +25,15 @@ def interpret_response(response: Response) -> Result[Reply, ChatError]:
             a ChatError object.
     """
     ### extract all that we need ###
-    response_text: str = response.output_text
-    usage = response.usage
-    status = response.status
+    try:
+        response_text: str = response.output_text
+        usage = response.usage
+        status = response.status
+    except (AttributeError, TypeError, ValueError) as e:
+        return create_chat_error(
+            kind=ChatErrorKind.INVALID_RESPONSE,
+            message=f"Invalid response from the model: {e}",
+        )
 
     ### validate the status first ###
     if status != "completed":
@@ -40,18 +46,24 @@ def interpret_response(response: Response) -> Result[Reply, ChatError]:
             kind=ChatErrorKind.INVALID_RESPONSE,
             message="Usage object is None. Cannot extract token counts.",
         )
-    if response_text.strip() == "":
+    if not isinstance(response_text, str) or response_text.strip() == "":
         return create_chat_error(
             kind=ChatErrorKind.INVALID_RESPONSE,
             message="Response text is empty. Response contains no usable text.",
         )
 
     ### construct the reply object ###
-    reply = Reply(
-        response_text,
-        input_tokens=usage.input_tokens,
-        output_tokens=usage.output_tokens,
-    )
+    try:
+        reply = Reply(
+            response_text,
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+        )
+    except AttributeError as e:
+        return create_chat_error(
+            kind=ChatErrorKind.INVALID_RESPONSE,
+            message=f"Invalid usage information: {e}",
+        )
 
     ### construct the result object ###
     return Ok(reply)
