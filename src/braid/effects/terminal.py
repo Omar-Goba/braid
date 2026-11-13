@@ -14,8 +14,8 @@ TerminalSize = tuple[int, int]
 @dataclass(frozen=True, slots=True)
 class Buffer:
     virtual_buffer: list[str]
-    user_prompt: str
-    prompt_cursor_position: tuple[int, int]
+    content_buffer: list[str]
+    user_prompt_buffer: list[str]
 
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
@@ -93,7 +93,7 @@ def build_buffer(
         3. we assume the terminal supports ANSI escape sequences.
     """
     ### unpack everything ###
-    width, _ = terminal_size
+    width, height = terminal_size
     banner, user_marker, assistant_marker = (
         terminal_assets.banner,
         terminal_assets.user_marker,
@@ -113,16 +113,18 @@ def build_buffer(
     conversation_height = len(
         conversation
     )  # assuming no multi-line messages for simplicity; TODO:
-    user_marker_height = len(user_marker.splitlines()) + 1
-    height: int = banner_height + conversation_height + user_marker_height
+    user_marker_height = len(user_marker.splitlines())
+    virtual_buffer_height: int = (
+        banner_height + conversation_height + user_marker_height
+    )
 
     ### init the buffer ###
-    virtual_buffer: list[str] = [" " * width for _ in range(height)]
+    virtual_buffer: list[str] = [" " * width for _ in range(virtual_buffer_height)]
 
     ### insert the banner ###
     banner_lines = banner.splitlines()
     for i, line in enumerate(banner_lines):
-        if i >= height:
+        if i >= virtual_buffer_height:
             break
         virtual_buffer[i] = line[:width].ljust(width)
 
@@ -138,25 +140,39 @@ def build_buffer(
         buffer_value = f"{marker} {msg.content}"[:width].ljust(width)
         virtual_buffer[buffer_index] = buffer_value
 
+    content_buffer: list[str] = virtual_buffer[
+        banner_height : banner_height + conversation_height
+    ]
+
     ### insert the prompt marker ###
     user_marker_lines = user_marker.splitlines()
-    user_marker_start = height - user_marker_height
+    user_marker_start = virtual_buffer_height - user_marker_height
     for i, line in enumerate(user_marker_lines):
+        ## calc the index and value ##
         buffer_index = user_marker_start + i
         buffer_value = line[:width].ljust(width)
-        virtual_buffer[buffer_index] = buffer_value
 
-    ### calculate the cursor position for the user input ###
-    prompt_cursor_position: tuple[int, int] = (
-        len(user_marker_lines),
-        len(user_marker_lines[-1]) + 1,
-    )  # assuming the cursor is at the end of the last line of the user marker
+        ## save in the virtual buffer ##
+        virtual_buffer[buffer_index] = buffer_value
+    user_prompt_buffer: list[str] = virtual_buffer[user_marker_start:]
+
+    ### scale the virtual buffer with padding if needed ###
+    missing_rows: int = height - virtual_buffer_height
+    if missing_rows > 0:
+        virtual_buffer = [" " * width] * missing_rows + virtual_buffer
+    """
+    we are adding the missing rows to the top of the virtual buffer to ensure that the
+    content is always aligned to the bottom of the terminal. this way, when we draw the
+    buffer, the conversation will always appear above the user prompt, and the user
+    prompt will always be at the bottom of the terminal, regardless of the terminal
+    size. 
+    """
 
     ### construct the buffer ###
     buffer: Buffer = Buffer(
         virtual_buffer=virtual_buffer,
-        user_prompt=user_marker,
-        prompt_cursor_position=prompt_cursor_position,
+        content_buffer=content_buffer,
+        user_prompt_buffer=user_prompt_buffer,
     )
 
     return buffer
@@ -189,10 +205,8 @@ def draw_buffer(terminal_size: TerminalSize, buffer: Buffer) -> None:
     ### move cursor to top-left corner ###
     stdout.write(f"{ESCAPE}[H")
 
-    ### padding the buffer to the terminal height ###
+    ### make the cut ###
     visible: list[str] = virtual_buffer[-height:]
-    missing_rows: int = height - len(visible)
-    visible = visible[:-1] + [" "] * missing_rows + [visible[-1]]
 
     ### draw the buffer ###
     for row_number, line in enumerate(visible[-terminal_size[1] :], start=1):
@@ -248,26 +262,25 @@ def position_input_cursor(terminal_size: TerminalSize, prompt_marker: str) -> No
 
 if __name__ == "__main__":
     terminal_size = get_terminal_size()
-    buffer = build_buffer(
-        terminal_size,
-        TerminalAssets("BRAID", "you >", "assistant >"),
+    s = state.append_message(
         state.append_message(
             state.append_message(
                 state.append_message(
-                    state.append_message(
-                        state.init_state(state.Configuration(), ""),
-                        "hello",
-                        Role.USER,
-                    ),
-                    "hi there",
-                    Role.ASSISTANT,
+                    state.init_state(state.Configuration(), ""),
+                    "hello",
+                    Role.USER,
                 ),
-                "what do you think of the weather",
-                Role.USER,
+                "hi there",
+                Role.ASSISTANT,
             ),
-            "its pretty nice outside ngl",
-            Role.ASSISTANT,
+            "what do you think of the weather",
+            Role.USER,
         ),
+        "its pretty nice outside ngl",
+        Role.ASSISTANT,
+    )
+    buffer = build_buffer(
+        terminal_size, TerminalAssets("BRAID", "you >", "assistant >"), s
     )
     use_alternate_screen()
     while True:
