@@ -6,6 +6,7 @@ import json
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core.config import AssetsPaths
 from ..core import result, Result, Ok, StartupErrorKind, StartupError, errors
+from ..core.terminal import Throbber, TerminalAssets
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 ASSETS_PATHS_SPECIFICATIONS = {
@@ -21,20 +22,6 @@ ASSETS_PATHS_SPECIFICATIONS = {
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
-@dataclass(frozen=True, slots=True)
-class Throbber:
-    frames: tuple[str, ...]
-    interval: int
-
-
-@dataclass(frozen=True, slots=True)
-class TerminalAssets:
-    banner: str
-    user_marker: str
-    assistant_marker: str
-    throbber: Throbber
-
-
 @dataclass(frozen=True, slots=True)
 class Assets:
     system_prompt: str
@@ -143,7 +130,10 @@ def parse_throbber(text: str) -> Result[Throbber, StartupError]:
     if (
         not isinstance(frames, list)
         or not frames
-        or any(not isinstance(frame, str) or not frame.strip() or not frame.isprintable() for frame in frames)
+        or any(
+            not isinstance(frame, str) or not frame.strip() or not frame.isprintable()
+            for frame in frames
+        )
         or type(interval) is not int
         or not 0 < interval <= 60000
     ):
@@ -175,7 +165,9 @@ def load_assets(assets_paths: AssetsPaths) -> Result[Assets, StartupError]:
     )
     if not result.is_ok(all_assets_result):
         return all_assets_result
-    banner, user_marker, assistant_marker, system_prompt, throbber_text = all_assets_result.value
+    banner, user_marker, assistant_marker, system_prompt, throbber_text = (
+        all_assets_result.value
+    )
     throbber_result = parse_throbber(throbber_text)
     if not result.is_ok(throbber_result):
         return throbber_result
