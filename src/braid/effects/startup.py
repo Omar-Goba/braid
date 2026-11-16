@@ -38,7 +38,9 @@ def read_settings(dotenv_path: str | None = None) -> Result[dict, StartupError]:
         Result[dict, StartupError]: The combined settings or a read error.
     """
     try:
-        file_settings = dotenv_values(dotenv_path if dotenv_path is not None else ".env")
+        file_settings = dotenv_values(
+            dotenv_path if dotenv_path is not None else ".env"
+        )
         return Ok({**file_settings, **os.environ})
     except (OSError, ValueError, UnicodeError) as e:
         return errors.create_startup_error(
@@ -88,14 +90,14 @@ def parse_settings(
     model_name = settings.get("MODEL_NAME", "gpt-5.6-luna")
     try:
         model = Model(model_name)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return errors.create_startup_error(
             kind=StartupErrorKind.INVALID_SETTINGS,
             message=f"Invalid MODEL_NAME: {model_name}",
         )
     try:
         temperature = float(settings.get("TEMPERATURE", 0.0))
-    except (ValueError, TypeError, OverflowError):
+    except ValueError, TypeError, OverflowError:
         return errors.create_startup_error(
             kind=StartupErrorKind.INVALID_SETTINGS,
             message="TEMPERATURE must be a finite number.",

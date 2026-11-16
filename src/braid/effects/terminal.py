@@ -491,7 +491,9 @@ def render_frame(
     terminal_size = terminal_size_result.value
 
     ### 2. build the virtual buffer ###
-    buffer_result = build_buffer(terminal_size, terminal_assets, cur_state, status=status)
+    buffer_result = build_buffer(
+        terminal_size, terminal_assets, cur_state, status=status
+    )
     if not result.is_ok(buffer_result):
         return buffer_result
     buffer = buffer_result.value
@@ -633,7 +635,7 @@ def read_input(
                 "Braid requires an interactive input terminal.",
             )
         return _read_input(redraw)
-    except (KeyboardInterrupt, EOFError):
+    except KeyboardInterrupt, EOFError:
         return Ok(None)
     except (OSError, ValueError, termios.error) as e:
         return create_terminal_error(
@@ -700,7 +702,9 @@ if __name__ == "__main__":
                 drawn = draw_buffer(terminal_size, buffer, scroll_offset)
                 if not result.is_ok(drawn):
                     return drawn
-                input_drawn = draw_input(terminal_size, terminal_assets.user_marker, text, cursor)
+                input_drawn = draw_input(
+                    terminal_size, terminal_assets.user_marker, text, cursor
+                )
                 if not result.is_ok(input_drawn):
                     return input_drawn
                 available = terminal_size[1] - len(buffer.user_prompt_buffer)

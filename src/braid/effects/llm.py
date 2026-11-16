@@ -175,7 +175,9 @@ def start_request(
     """
     responses: Queue[Result[State, ChatError]] = Queue(maxsize=1)
     try:
-        Thread(target=_run_request, args=(state, client, prompt, responses), daemon=True).start()
+        Thread(
+            target=_run_request, args=(state, client, prompt, responses), daemon=True
+        ).start()
     except Exception as e:
         return create_chat_error(
             kind=ChatErrorKind.UNEXPECTED_FAILURE,

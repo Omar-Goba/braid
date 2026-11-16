@@ -2,8 +2,12 @@
 
 from .config import Configuration, Model
 from .errors import (
-    ChatError, ChatErrorKind, StartupError, StartupErrorKind,
-    TerminalError, TerminalErrorKind,
+    ChatError,
+    ChatErrorKind,
+    StartupError,
+    StartupErrorKind,
+    TerminalError,
+    TerminalErrorKind,
 )
 from .result import Err, Ok, Result
 from .state import Message, Role, State, Usage
