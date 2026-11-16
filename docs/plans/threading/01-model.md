@@ -246,17 +246,68 @@ on its way to the session.
 
 ```text
 record ActiveRequest:
-    request_id: int
-    prepared: State           # prepare_turn(committed history, submitted prompt).
+    """Identity and prepared model context for one in-progress request.
 
-variant Phase:
-    Idle
-    Busy(active: ActiveRequest)
-    Stopping
+    Attributes:
+        request_id: Identifier unique within this session, used to match replies.
+        prepared: Conversation with the submitted user message already appended.
+            A successful reply completes this exact state.
+    """
+
+    request_id: int
+    prepared: State
+
+record Idle:
+    """Session phase in which a new turn may be submitted.
+
+    Carries no payload because there is no active request to identify.
+    """
+
+record Busy:
+    """Session phase with one active request.
+
+    Editing and scrolling remain available; submitting another turn is deferred.
+
+    Attributes:
+        active: Request identity and prepared conversation awaiting completion.
+    """
+
+    active: ActiveRequest
+
+record Stopping:
+    """Session phase that accepts no new work or conversation completions.
+
+    Describes the pure lifecycle decision. Runtime resources perform cancellation
+    and cleanup; constructing this marker does not stop any thread.
+    """
+
+# Exactly one phase applies at a time; only Busy carries an active request.
+type Phase = Idle | Busy | Stopping
 
 # Busy contains its request. No separate bool + optional request that can disagree.
 
 record Session:
+    """Immutable authoritative state owned by one session coordinator.
+
+    Pure transitions produce replacement values. Threads, queues, clients, and
+    clocks belong to the runtime rather than this model.
+
+    Attributes:
+        session_id: Stable identity used to route this session's work and views.
+        conversation: Committed model context through the last successful turn.
+            Failed turns remain visible separately under the proposed policy.
+        turns: Submitted turns in display order, including pending and failed ones.
+        phase: Current lifecycle phase; Busy contains its active request.
+        next_request_id: Next identifier to allocate, increasing within the session.
+        revision: Increasing presentation revision, not a timestamp.
+        draft: Current editable input and string-index cursor position.
+        size: Most recent terminal dimensions delivered to the coordinator.
+        scroll: Transcript offset in wrapped rows from the bottom. Zero shows the
+            latest content; layout clamps positive offsets to available history.
+        notice: Transient help or notification text, or None when absent. Persistent
+            request failures remain attached to their corresponding turns.
+    """
+
     session_id: str
     conversation: State       # Model context through the last SUCCESSFUL turn.
     turns: tuple[TurnView, ...] # Visible turns, including pending and failed ones.
@@ -282,19 +333,92 @@ Restoring arbitrary saved histories is outside this milestone. Keep existing
 ## 3. Events and effect descriptions: `core/session/events.py`
 
 ```text
-variant SessionEvent:
-    KeyPressed(key: Key)
-    Resized(size: Size)
-    ReplyFinished(session_id: str, request_id: int,
-                  outcome: Result[Reply, ChatError])
-    StopRequested
+record KeyPressed:
+    """Decoded input delivered to the selected session.
 
-variant SessionEffect:
-    RequestReply(session_id: str, request_id: int, prepared: State)
-    PublishView(snapshot: Snapshot)
-    RequestApplicationQuit
+    Attributes:
+        key: Editing, scrolling, submission, or exit action to interpret.
+    """
+
+    key: Key
+
+record Resized:
+    """Observed terminal dimensions delivered to a session.
+
+    Attributes:
+        size: Newly observed size, which may temporarily be too small for layout.
+    """
+
+    size: Size
+
+record ReplyFinished:
+    """Completion of a particular session request, including failure to start.
+
+    The coordinator checks both identities before applying the result. Receiving
+    this event does not itself imply that the reply is current or successful.
+
+    Attributes:
+        session_id: Identity of the session that owns the request.
+        request_id: Identifier of the request that produced this completion.
+        outcome: Ok(reply) on success or Err(error) on failure. Pending is not
+            valid here because this event reports a completed outcome.
+    """
+
+    session_id: str
+    request_id: int
+    outcome: Result[Reply, ChatError]
+
+record StopRequested:
+    """Request for a session to enter its stopping phase.
+
+    Carries no payload. The runtime supplies shutdown deadlines separately from
+    pure state; this event does not perform thread cancellation.
+    """
+
+# Events contain immutable descriptions of things that happened.
+type SessionEvent = KeyPressed | Resized | ReplyFinished | StopRequested
+
+record RequestReply:
+    """Description of model work for the session runtime to start.
+
+    Attributes:
+        session_id: Identity of the session that owns the work.
+        request_id: Identifier to attach to its eventual completion.
+        prepared: Immutable model input with the user prompt already appended.
+            The worker must not prepare the same turn again.
+    """
+
+    session_id: str
+    request_id: int
+    prepared: State
+
+record PublishView:
+    """Description of a presentation update for the runtime to publish.
+
+    Attributes:
+        snapshot: Immutable view to offer to the renderer's latest-view channel.
+    """
+
+    snapshot: Snapshot
+
+record RequestApplicationQuit:
+    """Description of an application shutdown request for the supervisor.
+
+    Carries no payload and performs no cleanup itself.
+    """
+
+# Effects are data describing work, not callbacks that execute it.
+type SessionEffect = RequestReply | PublishView | RequestApplicationQuit
 
 record Transition:
+    """Result of applying one event to an immutable session.
+
+    Attributes:
+        session: Next authoritative value, installed before effects are executed.
+        effects: Ordered immutable descriptions for the runtime to interpret.
+            An empty tuple means no external work was requested.
+    """
+
     session: Session
     effects: tuple[SessionEffect, ...]
 
@@ -316,18 +440,77 @@ pretending queues and thread lifetimes are pure values.
 
 ```text
 # effects/runtime/channels.py
+record RuntimeSettings:
+    """Timing and capacity settings for effectful execution.
+
+    Immutable configuration values; unlike the handles below, this record does
+    not contain live resources. Provider timeout settings remain with the client.
+
+    Attributes:
+        inbox_capacity: Positive maximum number of events in each reliable inbox.
+        send_timeout: Maximum wait for accepting one event, in seconds.
+        poll_timeout: Maximum routine stop-observation wait, in seconds.
+        renderer_startup_timeout: Maximum wait for renderer readiness, in seconds.
+        grace: Maximum cleanup period after shutdown begins, in seconds. Shared
+            absolute deadlines prevent each join from receiving a fresh period.
+    """
+
+    inbox_capacity: int
+    send_timeout: float
+    poll_timeout: float
+    renderer_startup_timeout: float
+    grace: float
+
 record StopSignal:             # Mutable resource: deliberately NOT a core value.
+    """Out-of-band stop request and its shared cleanup deadline.
+
+    Runtime helpers synchronize access; this resource is never sent as session
+    state or presentation data.
+
+    Attributes:
+        event: Thread-safe signal allowing loops to observe stop without reading
+            a potentially full inbox.
+        lock: Lock protecting deadline reads and updates.
+        deadline: Absolute monotonic-clock time by which cleanup should finish,
+            or None before a deadline is established. Later requests may shorten it.
+    """
+
     event: Event
     lock: Lock
     deadline: float | None     # Published shutdown deadline, monotonic seconds.
 
 record LatestView:
+    """Synchronized single slot for the latest undrawn snapshot.
+
+    A newer snapshot may replace an older undrawn one. This policy applies to
+    presentation only, never to keystrokes or request completions.
+
+    Attributes:
+        condition: Synchronization primitive protecting the slot and closed flag,
+            and waking the renderer on publication or closure.
+        snapshot: Most recent offered snapshot, or None when the slot is empty.
+            The renderer retains its last consumed snapshot separately.
+        closed: Whether publication has stopped and waiters should be awakened.
+    """
+
     condition: Condition
     snapshot: Snapshot | None # One replaceable slot, protected by the condition.
     closed: bool
 
 # effects/runtime/session.py
 record SessionHandle:
+    """Supervisor-facing resources for one running session.
+
+    Exposes routing and lifecycle controls, not the coordinator's local state.
+
+    Attributes:
+        session_id: Stable identity of the session represented by this handle.
+        inbox: Reliable event channel consumed by that session's coordinator.
+        stop: Out-of-band shutdown signal and cleanup deadline.
+        coordinator: Thread executing the session's event loop. Request worker
+            handles remain owned and tracked inside that loop.
+    """
+
     session_id: str
     inbox: Queue[SessionEvent]
     stop: StopSignal          # Out-of-band stop; cannot be stuck behind typing.
@@ -336,16 +519,76 @@ record SessionHandle:
     # active worker handle, cancellation Event, client, next immutable Session.
 
 # effects/runtime/supervisor.py
-variant SupervisorEvent:
-    InputKey(key: Key)
-    SizeChanged(size: Size)
-    QuitRequested
-    InputClosed
+record InputKey:
+    """Decoded keyboard action awaiting supervisor routing.
 
-variant WorkerReport:
-    Exited(owner: str, outcome: Result[None, ExecutionError | TerminalError])
+    Attributes:
+        key: Action to route to the selected session, unless it requests global quit.
+    """
+
+    key: Key
+
+record SizeChanged:
+    """Terminal-size observation awaiting supervisor routing.
+
+    Attributes:
+        size: Dimensions observed by the renderer and destined for the session.
+    """
+
+    size: Size
+
+record QuitRequested:
+    """Request for the supervisor to begin application shutdown.
+
+    Carries no payload. Cleanup is coordinated by the supervisor, not the sender.
+    """
+
+record InputClosed:
+    """Notification that the input stream reached end-of-file.
+
+    Carries no payload and requests normal application shutdown. Unlike Ctrl-D's
+    decoded action, an actual stream closure is not conditional on draft contents.
+    """
+
+type SupervisorEvent = InputKey | SizeChanged | QuitRequested | InputClosed
+
+record Exited:
+    """Final lifecycle report from one guarded thread operation.
+
+    This is separate from ReplyFinished: a successfully delivered model Err can
+    still mean the request worker itself completed its job successfully.
+
+    Attributes:
+        owner: Unique runtime label identifying the reporting component or worker.
+        outcome: Ok(None) after successful execution and cleanup, or Err(error)
+            for execution or terminal failure. None is a unit payload here, not
+            an indication of a pending request.
+    """
+
+    owner: str
+    outcome: Result[None, ExecutionError | TerminalError]
+
+# One report variant is sufficient for the current milestone.
+type WorkerReport = Exited
 
 record Runtime:
+    """Application resources registered for routing and coordinated cleanup.
+
+    Owned by the supervisor. Contains live handles rather than pure session data;
+    owning these resources does not permit mutating a coordinator's local state.
+
+    Attributes:
+        supervisor_inbox: Reliable channel for routed input and lifecycle requests.
+        reports: Separate low-volume channel for final thread reports, allowing
+            failures to surface even when a normal inbox is full.
+        views: Latest-snapshot slot shared by the session publisher and renderer.
+        session: Handle for the sole selected session in this milestone.
+        input_stop: Shutdown control for the keyboard reader.
+        renderer_stop: Shutdown control for terminal output.
+        input_thread: Registered keyboard-reading thread.
+        renderer_thread: Registered terminal-output thread.
+    """
+
     supervisor_inbox: Queue[SupervisorEvent]
     reports: SimpleQueue[WorkerReport]
     views: LatestView
@@ -369,6 +612,31 @@ Do not name your type `RuntimeError`, which would shadow Python's exception type
 Keep API/model failures as `ChatError`; terminal failures as `TerminalError`.
 
 ```text
+enum ExecutionErrorKind:
+    """Categories of runtime scheduling, delivery, and cleanup failure.
+
+    Attributes:
+        THREAD_START: A runtime thread could not be constructed or started.
+        THREAD_FAILURE: A thread operation or resource cleanup failed unexpectedly.
+        DELIVERY_FAILURE: An event could not be accepted within its send deadline.
+        SHUTDOWN_TIMEOUT: Owned work did not exit within the cleanup deadline.
+    """
+
+    THREAD_START | THREAD_FAILURE | DELIVERY_FAILURE | SHUTDOWN_TIMEOUT
+
+record ExecutionError:
+    """Immutable description of a runtime execution failure.
+
+    Returned as an Err payload rather than raised as a Python exception.
+
+    Attributes:
+        kind: Category used to distinguish runtime failure behavior.
+        message: Human-readable explanation without credentials or other secrets.
+    """
+
+    kind: ExecutionErrorKind
+    message: str
+
 def create_execution_error(
     kind: ExecutionErrorKind,
     message: str,
