@@ -93,9 +93,9 @@ def build_frame(
 ) -> Result[Frame, TerminalError]:
     # PURE: size is explicit. Never call get_terminal_size() here.
     # 1. Wrap banner, then each TurnView in order.
-    #    Pending shows the submitted user prompt.
-    #    Succeeded also shows the assistant Reply.text.
-    #    Failed also shows an explicit error associated with that submitted turn.
+    #    Pending() shows the submitted user prompt.
+    #    Ok(reply) also shows the assistant Reply.text.
+    #    Err(error) also shows an explicit error associated with that turn.
     # 2. Wrap the user marker separately. Preserve its multiple lines.
     # 3. Reserve one fixed activity/notice row ABOVE the fixed prompt.
     #    Busy selects assets.throbber.frames[index % frame_count].
@@ -176,7 +176,7 @@ def submit_turn(session: Session, assets: TerminalAssets) -> Transition:
     # Exactly one prepare_turn call. The worker must not append the user again.
     candidate = replace(session,
         phase=Busy(ActiveRequest(request_id, prepared)),
-        turns=session.turns + (TurnView(request_id, session.draft.text, Pending),),
+        turns=session.turns + (TurnView(request_id, session.draft.text, Pending()),),
         draft=Draft("", 0), scroll=0, notice=None,
         next_request_id=request_id + 1,
     )
@@ -193,8 +193,8 @@ def accept_reply(
     # PURE: reject if Stopping/Idle, wrong session, or wrong request identity.
     # A duplicate is rejected because Busy was already cleared on first delivery.
     # On Ok(reply): complete_turn(active.prepared, reply), update committed
-    # conversation, and replace the matching TurnView with Succeeded(reply).
-    # On Err(error): keep committed conversation and mark that TurnView Failed.
+    # conversation, and replace the matching TurnView outcome with Ok(reply).
+    # On Err(error): keep committed conversation and set that turn's outcome to Err(error).
     # In either case: phase = Idle; preserve the draft/cursor typed during work.
     # Keep scroll, then let publish_change normalize it against the new layout.
     # Errors remain in turn history even when a later submit clears notice.
