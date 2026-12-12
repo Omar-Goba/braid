@@ -13,7 +13,6 @@ class Role(StrEnum):
     SYSTEM = "system"
     USER = "user"
     ASSISTANT = "assistant"
-    TOOL = "tool"
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,3 +32,14 @@ class ToolCall:
 class ToolCallResult:
     call_id: str
     result: Result[Any, ToolError]
+
+
+### define the sum type for conversation events ###
+type ConversationEvent = Message | ToolCall | ToolCallResult
+
+if __name__ == "__main__":
+    ...
+#    __   _,_ /_ __,
+#  _(_/__(_/_/_)(_/(_
+#   _/_
+#  (/

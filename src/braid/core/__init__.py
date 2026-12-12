@@ -11,12 +11,7 @@ from .errors import (
     ToolError,
     ToolErrorKind,
 )
-from .events import (
-    Message,
-    Role,
-    ToolCall,
-    ToolCallResult,
-)
+from .events import Message, Role, ToolCall, ToolCallResult, ConversationEvent
 from .result import Err, Ok, Result
 from .state import State, Usage
 from .turn import Reply
@@ -34,6 +29,7 @@ __all__ = [
     "Message",
     "ToolCall",
     "ToolCallResult",
+    "ConversationEvent",
     "StartupError",
     "StartupErrorKind",
     "TerminalError",
