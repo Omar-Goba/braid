@@ -3,28 +3,14 @@ from dataclasses import dataclass
 from typing import Any
 
 ### LOCAL IMPORTS ###
-from .state import State, Role, Usage, append_message
-from .errors import ToolError
-from .result import Result
+from .state import State, Usage, append_message
+from .events import ToolCall, Role
 
 ### STATE MANAGEMENT ###
 # None
 
 
 ### ~~~ TYPES DEFINITION ~~~ ###
-@dataclass(frozen=True, slots=True)
-class ToolCall:
-    call_id: str
-    name: str
-    args: dict[str, Any]
-
-
-@dataclass(frozen=True, slots=True)
-class ToolCallResult:
-    call_id: str
-    result: Result[Any, ToolError]
-
-
 @dataclass(frozen=True, slots=True)
 class Reply:
     text: str

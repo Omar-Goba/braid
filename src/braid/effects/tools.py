@@ -8,7 +8,7 @@ import inspect
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core.errors import ToolError, ToolErrorKind, create_tool_error
-from ..core.turn import ToolCall, ToolCallResult
+from ..core import ToolCall, ToolCallResult
 from ..core.result import Result, Ok, traverse
 from ..core import result
 

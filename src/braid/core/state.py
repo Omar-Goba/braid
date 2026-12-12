@@ -1,11 +1,10 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
-from enum import StrEnum
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .config import Configuration
+from .events import Role, Message
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 DEFAULT_SYSTEM_PROMPT_PATH = "./axl/system-prompt.md"
@@ -14,19 +13,6 @@ DEFUALT_TEMPERATURE = 0.0
 
 
 ### ~~~ TYPES DEFINITION ~~~ ###
-class Role(StrEnum):
-    SYSTEM = "system"
-    USER = "user"
-    ASSISTANT = "assistant"
-    TOOL = "tool"
-
-
-@dataclass(frozen=True, slots=True)
-class Message:
-    role: Role
-    content: str
-
-
 @dataclass(frozen=True, slots=True)
 class Usage:
     input_tokens: int

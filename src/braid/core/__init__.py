@@ -11,8 +11,14 @@ from .errors import (
     ToolError,
     ToolErrorKind,
 )
+from .events import (
+    Message,
+    Role,
+    ToolCall,
+    ToolCallResult,
+)
 from .result import Err, Ok, Result
-from .state import Message, Role, State, Usage
+from .state import State, Usage
 from .turn import Reply
 
 __all__ = [
@@ -20,12 +26,14 @@ __all__ = [
     "ChatErrorKind",
     "Configuration",
     "Err",
-    "Message",
     "Model",
     "Ok",
     "Reply",
     "Result",
     "Role",
+    "Message",
+    "ToolCall",
+    "ToolCallResult",
     "StartupError",
     "StartupErrorKind",
     "TerminalError",

@@ -7,8 +7,9 @@ import json
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
+from ..core import ToolCall
 from ..core.state import State, get_conversation
-from ..core.turn import Reply, ToolCall, prepare_turn, complete_turn
+from ..core.turn import Reply, prepare_turn, complete_turn
 from ..core.errors import ChatError, ChatErrorKind, create_chat_error
 from ..core.result import Result, Ok, map
 from ..effects.tools import Tool, prepare_tools_for_llm
