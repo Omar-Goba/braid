@@ -1,13 +1,14 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from openai.types.responses import Response
+from openai.types.responses import Response, ResponseOutputItem
 from threading import Thread
 from openai import OpenAI
 from queue import Queue
+import json
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core.state import State, get_conversation
-from ..core.turn import Reply, prepare_turn, complete_turn
+from ..core.turn import Reply, ToolCall, prepare_turn, complete_turn
 from ..core.errors import ChatError, ChatErrorKind, create_chat_error
 from ..core.result import Result, Ok, map
 from ..effects.tools import Tool, prepare_tools_for_llm
@@ -26,7 +27,7 @@ def interpret_response(response: Response) -> Result[Reply, ChatError]:
     """
     ### extract all that we need ###
     try:
-        response_text: str = response.output_text
+        response_output: list[ResponseOutputItem] = response.output
         usage = response.usage
         status = response.status
     except (AttributeError, TypeError, ValueError) as e:
@@ -46,19 +47,45 @@ def interpret_response(response: Response) -> Result[Reply, ChatError]:
             kind=ChatErrorKind.INVALID_RESPONSE,
             message="Usage object is None. Cannot extract token counts.",
         )
-    if not isinstance(response_text, str) or response_text.strip() == "":
-        return create_chat_error(
-            kind=ChatErrorKind.INVALID_RESPONSE,
-            message="Response text is empty. Response contains no usable text.",
-        )
 
     ### construct the reply object ###
     try:
+        ## setup everything ##
+        replies: list[Reply] = []
+        text: str = ""
+        tools: list[ToolCall] = []
+        input_tokens: int = usage.input_tokens
+        output_tokens: int = usage.output_tokens
+
+        ### loop thro the outputs ###
+        for output in response_output:
+            """
+            1. check the type of the output
+              > we currently support "message" and "function_call" types
+            2. if the type is "message", we extract the text and append it to the text variable
+            3. if the type is "function_call", we extract the function name and
+               arguments and construct a ToolCall object
+            """
+            if output.type == "message":
+                text += (
+                    output.content[0].text.strip()  # type: ignore
+                    if output.content
+                    else ""
+                )  # TODO: this is a none limitation with refusal messages
+            elif output.type == "function_call":
+                func_name: str = output.name
+                func_args_str: str = output.arguments
+                func_args: dict = json.loads(func_args_str) if func_args_str else {}
+                tools.append(ToolCall(name=func_name, args=func_args))
+
+        ### construct the reply object ###
         reply = Reply(
-            response_text,
-            input_tokens=usage.input_tokens,
-            output_tokens=usage.output_tokens,
+            text=text,
+            tools=tools,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
         )
+
     except AttributeError as e:
         return create_chat_error(
             kind=ChatErrorKind.INVALID_RESPONSE,
