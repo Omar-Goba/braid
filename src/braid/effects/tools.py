@@ -197,19 +197,32 @@ def _run_tool_call(tool: Tool, tool_call: ToolCall) -> Result[Any, ToolError]:
 
 
 def run_tool_call_for_llm(tool: ToolCall, tools_registry: list[Tool]) -> ToolCallResult:
-    """"""
+    """
+    Executes a tool call for the LLM by finding the corresponding tool in the registry
+    and invoking the function with the provided arguments. The result of the tool
+    call is returned as a ToolCallResult object, which contains the call ID and the
+    result of the function call. If the tool is not found in the registry or if an
+    error occurs during the function call, a ToolError is returned in the result.
+    Args:
+        tool (ToolCall): The ToolCall object containing the name of the tool to call
+            and the arguments for the function call.
+        tools_registry (list[Tool]): The list of available tools in the registry.
+    Returns:
+        ToolCallResult: A ToolCallResult object containing the call ID and the result
+            of the function call, which is either an Ok result or a ToolError.
+    """
     ### find the tool in the registry ###
     tool_result = find_tool(tool.name, tools_registry)
 
     ### if the tool was found, run the tool call ###
-    tool_call_result_raw = result.bind(
+    outcome = result.bind(
         tool_result,
         lambda found_tool: _run_tool_call(found_tool, tool),
     )
 
     return ToolCallResult(
         call_id=tool.call_id,
-        result=tool_call_result_raw,
+        result=outcome,
     )
 
 
