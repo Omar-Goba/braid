@@ -17,10 +17,10 @@ class ToolCall:
 
 @dataclass(frozen=True, slots=True)
 class Reply:
+    text: str
+    tools: list[ToolCall]
     input_tokens: int
     output_tokens: int
-    text: str = ""
-    tools: list[ToolCall] = []
 
 
 ### ~~~ FUNCTIONS ~~~ ###
