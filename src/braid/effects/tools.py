@@ -7,7 +7,8 @@ import inspect
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core.errors import ToolError, ToolErrorKind, create_tool_error
-from ..core.result import Result, Ok
+from ..core.result import Result, Ok, traverse
+from ..core import result
 
 
 ### ~~~ FUNCTIONS ~~~ ###
@@ -23,7 +24,16 @@ def get_current_time() -> str:
 
 
 def tool_builder(func: Callable[..., Any]) -> Result[dict[str, Any], ToolError]:
-    """"""
+    """
+    Builds a tool dictionary from a given function, including its name, type,
+    description, and parameters. The parameters are extracted from the function's
+    signature and type hints.
+    Args:
+        func (Callable[..., Any]): The function to build the tool from.
+    Returns:
+        Result[dict[str, Any], ToolError]: A Result object containing either the
+            tool dictionary or a ToolError object if an error occurred.
+    """
     ### get all the neccessary information about the function ###
     func_name = func.__name__
     func_signature = inspect.signature(func)
@@ -79,6 +89,46 @@ def tool_builder(func: Callable[..., Any]) -> Result[dict[str, Any], ToolError]:
     result: Result[dict[str, Any], ToolError] = Ok(tool)
 
     return result
+
+
+def get_tool_registry() -> Result[
+    dict[
+        str,
+        tuple[
+            Callable[..., Any],
+            dict[str, Any],
+        ],
+    ],
+    ToolError,
+]:
+    """
+    Returns a registry of available tools for the LLM, mapping tool names to their
+    corresponding function and tool dictionary. The tools are defined in the
+    `functions` list, and their names and tool dictionaries are generated using the
+    `tool_builder` function.
+    Args:
+        None
+    Returns:
+        Result[dict[str, tuple[Callable[..., Any], dict[str, Any]]], ToolError]:
+            A Result object containing either the tool registry dictionary or a
+            ToolError object if an error occurred during tool building.
+    """
+    ### this is the only list that defines the tools available to the LLM ###
+    functions = [get_current_time]
+
+    ### get the names ###
+    names = [func.__name__ for func in functions]
+
+    ### get the tools ###
+    tools = traverse(functions, tool_builder)
+
+    return result.map(
+        tools,
+        lambda declarations: {
+            name: (func, tool)
+            for name, func, tool in zip(names, functions, declarations)
+        },
+    )
 
 
 if __name__ == "__main__":
