@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .config import Configuration
-from .events import Role, Message
+from .events import Role, Message, ConversationEvent
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 DEFAULT_SYSTEM_PROMPT_PATH = "./axl/system-prompt.md"
@@ -22,7 +22,7 @@ class Usage:
 @dataclass(frozen=True, slots=True)
 class State:
     config: Configuration
-    message: Message
+    events: list[ConversationEvent]
     usage: Usage | None = None
     prev_state: State | None = None
 
@@ -40,9 +40,10 @@ def init_state(
     Returns:
         State: The initial state of the conversation.
     """
+    ### system prompt always produces one event ###
     state = State(
         config=config,
-        message=Message(role=Role.SYSTEM, content=system_prompt),
+        events=[Message(role=Role.SYSTEM, content=system_prompt)],
         usage=None,
         prev_state=None,
     )
@@ -50,19 +51,18 @@ def init_state(
     return state
 
 
-def _append_message(
+def _append_new_state(
     state: State,
-    message: Message,
+    events: list[ConversationEvent],
     *,
     usage: Usage | None = None,
     config: Configuration | None = None,
 ) -> State:
     """
-    Simple function that appends one extra state at the end of the current
-    state chain.
+    Appends a new state with the provided events, usage, and optional configuration.
     Args:
         state (State): the latest state we have reached so far
-        message (Message): the actual message
+        events (list[ConversationEvent]): the new events to append
         config (Configuration|None): optional configs to switch models mid convo
     Returns:
         new_state (State): the new state linked
@@ -70,7 +70,7 @@ def _append_message(
     new_state = State(
         config=config if config is not None else state.config,
         usage=usage,
-        message=message,
+        events=events,
         prev_state=state,
     )
 
@@ -96,9 +96,9 @@ def append_message(
     Returns:
         new_state (State): the new state linked
     """
-    return _append_message(
+    return _append_new_state(
         state=state,
-        message=Message(content=content, role=role),
+        events=[Message(content=content, role=role)],
         usage=usage,
         config=config,
     )
