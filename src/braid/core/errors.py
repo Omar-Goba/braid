@@ -26,6 +26,11 @@ class TerminalErrorKind(Enum):
     IO_FAILURE = "io_failure"
 
 
+class ToolErrorKind(Enum):
+    INVALID_TOOL = "invalid_tool"
+    TOOL_EXECUTION_FAILURE = "tool_execution_failure"
+
+
 @dataclass(frozen=True, slots=True)
 class ChatError:
     kind: ChatErrorKind
@@ -41,6 +46,12 @@ class StartupError:
 @dataclass(frozen=True, slots=True)
 class TerminalError:
     kind: TerminalErrorKind
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class ToolError:
+    kind: ToolErrorKind
     message: str
 
 
@@ -79,6 +90,18 @@ def create_terminal_error(kind: TerminalErrorKind, message: str) -> Err[Terminal
         Err[TerminalError]: An Err result containing the TerminalError object.
     """
     return Err(TerminalError(kind=kind, message=message))
+
+
+def create_tool_error(kind: ToolErrorKind, message: str) -> Err[ToolError]:
+    """
+    Creates a ToolError object and wraps it in an Err result.
+    Args:
+        kind (ToolErrorKind): The kind of tool error that occurred.
+        message (str): A descriptive message about the error.
+    Returns:
+        Err[ToolError]: An Err result containing the ToolError object.
+    """
+    return Err(ToolError(kind=kind, message=message))
 
 
 if __name__ == "__main__":
