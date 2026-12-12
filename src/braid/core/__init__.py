@@ -8,6 +8,8 @@ from .errors import (
     StartupErrorKind,
     TerminalError,
     TerminalErrorKind,
+    ToolError,
+    ToolErrorKind,
 )
 from .result import Err, Ok, Result
 from .state import Message, Role, State, Usage
@@ -28,6 +30,8 @@ __all__ = [
     "StartupErrorKind",
     "TerminalError",
     "TerminalErrorKind",
+    "ToolError",
+    "ToolErrorKind",
     "State",
     "Usage",
 ]
