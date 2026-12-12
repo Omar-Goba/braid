@@ -20,12 +20,6 @@ class Tool:
     declaration: dict[str, Any]
 
 
-@dataclass(frozen=True, slots=True)
-class ToolCall:
-    name: str
-    args: dict[str, Any]
-
-
 ### ~~~ FUNCTIONS ~~~ ###
 def get_current_time() -> str:
     """

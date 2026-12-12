@@ -10,10 +10,17 @@ from .state import State, Role, Usage, append_message
 
 ### ~~~ TYPES DEFINITION ~~~ ###
 @dataclass(frozen=True, slots=True)
+class ToolCall:
+    name: str
+    args: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
 class Reply:
-    text: str
     input_tokens: int
     output_tokens: int
+    text: str = ""
+    tools: list[ToolCall] = []
 
 
 ### ~~~ FUNCTIONS ~~~ ###
