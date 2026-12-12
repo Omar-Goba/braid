@@ -27,9 +27,32 @@ def interpret_response(response: Response) -> Result[Reply, ChatError]:
     """
     ### extract all that we need ###
     try:
+        """
+        1. get the response output list
+        2. get the actual text if any ofc
+        3. get the usage and status
+        4. go thro the outputs and get the calls if any ofc
+        """
+        ## get the response output list ##
         response_output: list[ResponseOutputItem] = response.output
+
+        ## get the actual text if any ofc ##
+        output_text: str = response.output_text.strip()
+
+        ## get the usage and status ##
         usage = response.usage
         status = response.status
+
+        ## go thro the outputs and get the calls if any ofc ##
+        tools: list[ToolCall] = [
+            ToolCall(
+                call_id=output.call_id,
+                name=output.name,
+                args=json.loads(output.arguments) if output.arguments else {},
+            )
+            for output in response_output
+            if output.type == "function_call"
+        ]
     except (AttributeError, TypeError, ValueError) as e:
         return create_chat_error(
             kind=ChatErrorKind.INVALID_RESPONSE,
@@ -42,55 +65,28 @@ def interpret_response(response: Response) -> Result[Reply, ChatError]:
             kind=ChatErrorKind.INVALID_RESPONSE,
             message=f"LLM call failed with status: {status}. Response object: {response}",
         )
-    if usage is None:
+    if (
+        usage is None
+        or not hasattr(usage, "input_tokens")
+        or not hasattr(usage, "output_tokens")
+    ):
         return create_chat_error(
             kind=ChatErrorKind.INVALID_RESPONSE,
             message="Usage object is None. Cannot extract token counts.",
         )
-
-    ### construct the reply object ###
-    try:
-        ## setup everything ##
-        replies: list[Reply] = []
-        text: str = ""
-        tools: list[ToolCall] = []
-        input_tokens: int = usage.input_tokens
-        output_tokens: int = usage.output_tokens
-
-        ### loop thro the outputs ###
-        for output in response_output:
-            """
-            1. check the type of the output
-              > we currently support "message" and "function_call" types
-            2. if the type is "message", we extract the text and append it to the text variable
-            3. if the type is "function_call", we extract the function name and
-               arguments and construct a ToolCall object
-            """
-            if output.type == "message":
-                text += (
-                    output.content[0].text.strip()  # type: ignore
-                    if output.content
-                    else ""
-                )  # TODO: this is a none limitation with refusal messages
-            elif output.type == "function_call":
-                func_name: str = output.name
-                func_args_str: str = output.arguments
-                func_args: dict = json.loads(func_args_str) if func_args_str else {}
-                tools.append(ToolCall(name=func_name, args=func_args))
-
-        ### construct the reply object ###
-        reply = Reply(
-            text=text,
-            tools=tools,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-        )
-
-    except AttributeError as e:
+    if tools == [] and output_text == "":
         return create_chat_error(
             kind=ChatErrorKind.INVALID_RESPONSE,
-            message=f"Invalid usage information: {e}",
+            message="No output text or tool calls found in the response.",
         )
+
+    ### construct the reply object ###
+    reply = Reply(
+        text=output_text,
+        tools=tools,
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+    )
 
     ### construct the result object ###
     return Ok(reply)

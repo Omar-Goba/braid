@@ -12,6 +12,7 @@ from .state import State, Role, Usage, append_message
 ### ~~~ TYPES DEFINITION ~~~ ###
 @dataclass(frozen=True, slots=True)
 class ToolCall:
+    call_id: str
     name: str
     args: dict[str, Any]
 
