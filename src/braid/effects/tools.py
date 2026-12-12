@@ -1,7 +1,8 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from datetime import datetime
 from typing import Callable, Any, get_type_hints
+from dataclasses import dataclass
 from pydantic import TypeAdapter
+from datetime import datetime
 import inspect
 
 
@@ -9,6 +10,14 @@ import inspect
 from ..core.errors import ToolError, ToolErrorKind, create_tool_error
 from ..core.result import Result, Ok, traverse
 from ..core import result
+
+
+### ~~~ TYPE DEFINITION ~~~ ###
+@dataclass(frozen=True, slots=True)
+class Tool:
+    name: str
+    func: Callable[..., Any]
+    declaration: dict[str, Any]
 
 
 ### ~~~ FUNCTIONS ~~~ ###
@@ -23,7 +32,9 @@ def get_current_time() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def tool_builder(func: Callable[..., Any]) -> Result[dict[str, Any], ToolError]:
+def construct_declaration(
+    func: Callable[..., Any],
+) -> Result[dict[str, Any], ToolError]:
     """
     Builds a tool dictionary from a given function, including its name, type,
     description, and parameters. The parameters are extracted from the function's
@@ -72,7 +83,7 @@ def tool_builder(func: Callable[..., Any]) -> Result[dict[str, Any], ToolError]:
         )  # TODO: make this optional if the parameter has a default value
 
     ### build the tool dictionary ###
-    tool: dict[str, Any] = {
+    declaration: dict[str, Any] = {
         "name": func_name,
         "type": "function",
         "description": func_docstring,
@@ -86,21 +97,12 @@ def tool_builder(func: Callable[..., Any]) -> Result[dict[str, Any], ToolError]:
     }
 
     ### wrap the tool dictionary in a Result object and return it ###
-    result: Result[dict[str, Any], ToolError] = Ok(tool)
+    result: Result[dict[str, Any], ToolError] = Ok(declaration)
 
     return result
 
 
-def get_tool_registry() -> Result[
-    dict[
-        str,
-        tuple[
-            Callable[..., Any],
-            dict[str, Any],
-        ],
-    ],
-    ToolError,
-]:
+def get_tool_registry() -> Result[list[Tool], ToolError]:
     """
     Returns a registry of available tools for the LLM, mapping tool names to their
     corresponding function and tool dictionary. The tools are defined in the
@@ -109,9 +111,8 @@ def get_tool_registry() -> Result[
     Args:
         None
     Returns:
-        Result[dict[str, tuple[Callable[..., Any], dict[str, Any]]], ToolError]:
-            A Result object containing either the tool registry dictionary or a
-            ToolError object if an error occurred during tool building.
+        Result[list[Tool], ToolError]: A Result object containing either a list of
+            Tool objects or a ToolError object if an error occurred.
     """
     ### this is the only list that defines the tools available to the LLM ###
     functions = [get_current_time]
@@ -120,20 +121,20 @@ def get_tool_registry() -> Result[
     names = [func.__name__ for func in functions]
 
     ### get the tools ###
-    tools = traverse(functions, tool_builder)
+    tools = traverse(functions, construct_declaration)
 
+    ### map the tools cuz its the only monad we have from the inputs ###
     return result.map(
         tools,
-        lambda declarations: {
-            name: (func, tool)
+        lambda declarations: [
+            Tool(name=name, func=func, declaration=tool)
             for name, func, tool in zip(names, functions, declarations)
-        },
+        ],
     )
 
 
 if __name__ == "__main__":
-    tool = tool_builder(get_current_time)
-    print(tool)
+    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
