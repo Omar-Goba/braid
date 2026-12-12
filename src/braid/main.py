@@ -6,13 +6,14 @@ from queue import Empty
 
 ### LOCAL IMPORTS ###
 from .effects import startup, terminal, llm
+from .effects.tools import Tool
 from .core import result, State, Role
 from .core.errors import TerminalError
 from .core.state import append_message
 
 
 def main_loop(
-    state: State, client: llm.OpenAI, assets: startup.Assets
+    state: State, tools: list[Tool], client: llm.OpenAI, assets: startup.Assets
 ) -> result.Result[int, TerminalError]:
     """
     Main loop of the application.
@@ -24,6 +25,7 @@ def main_loop(
         state (State): The current state of the application.
         client (llm.OpenAI): The OpenAI client for making LLM calls.
         assets (startup.Assets): The assets used in the terminal.
+        tools (list[Tool]): The list of available tools for the LLM.
     Returns:
         Result[int, TerminalError]: Exit code or a terminal error.
     """
@@ -71,7 +73,7 @@ def main_loop(
             return drawn
 
         ### run the model call without letting the worker write to the terminal ###
-        request_result = llm.start_request(state, client, user_input)
+        request_result = llm.start_request(state, tools, client, user_input)
         if not result.is_ok(request_result):
             status = f"Error: {request_result.error.message}"
             continue
@@ -117,29 +119,35 @@ def main() -> int:
         error = startup_results.error
         print(f"Startup failed: {error.message}", file=stderr)
         return 1
-    state, client, assets = startup_results.value
+    state, client, assets, tools = startup_results.value
 
+    ### 2. check for interactive terminal ###
     if not stdout.isatty():
         print("Braid requires an interactive terminal.", file=stderr)
         return 1
 
+    ### 3. switch to alternate screen ###
     screen_result = terminal.use_alternate_screen()
     if not result.is_ok(screen_result):
         print(f"Terminal failed: {screen_result.error.message}", file=stderr)
         return 1
+
+    ### 4. run the main loop!! ###
     try:
-        loop_result = main_loop(state, client, assets)
+        loop_result = main_loop(state, tools, client, assets)
     except KeyboardInterrupt:
         loop_result = result.Ok(0)
     finally:
         restore_result = terminal.restore_normal_screen()
 
+    ### 5. handle the result ###
     if not result.is_ok(restore_result):
         print(f"Terminal restore failed: {restore_result.error.message}", file=stderr)
         return 1
     if not result.is_ok(loop_result):
         print(f"Terminal failed: {loop_result.error.message}", file=stderr)
         return 1
+
     return loop_result.value
 
 

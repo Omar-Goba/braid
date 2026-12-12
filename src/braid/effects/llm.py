@@ -10,6 +10,7 @@ from ..core.state import State, get_conversation
 from ..core.turn import Reply, prepare_turn, complete_turn
 from ..core.errors import ChatError, ChatErrorKind, create_chat_error
 from ..core.result import Result, Ok, map
+from ..effects.tools import Tool, prepare_tools_for_llm
 
 
 ### ~~~ FUNCTIONS ~~~ ###
@@ -68,11 +69,15 @@ def interpret_response(response: Response) -> Result[Reply, ChatError]:
     return Ok(reply)
 
 
-def request_reply(state: State, client: OpenAI) -> Result[Reply, ChatError]:
+def request_reply(
+    state: State, tools: list[Tool], client: OpenAI
+) -> Result[Reply, ChatError]:
     """
     Requests a reply from the LLM based on the current state of the conversation.
     Args:
         state (State): The current state of the conversation.
+        tools (list[Tool]): The list of available tools for the LLM.
+        client (OpenAI): The OpenAI client used to make the request.
     Returns:
         Result[Reply, ChatError]: A Result object containing either a Reply object or
             a ChatError object.
@@ -89,6 +94,7 @@ def request_reply(state: State, client: OpenAI) -> Result[Reply, ChatError]:
         response_object = client.responses.create(
             model=state.config.model,
             input=conversation,  # type: ignore
+            tools=prepare_tools_for_llm(tools),  # type: ignore
         )
     except Exception as e:
         return create_chat_error(
@@ -102,10 +108,14 @@ def request_reply(state: State, client: OpenAI) -> Result[Reply, ChatError]:
     return result
 
 
-def call_llm(state: State, client: OpenAI, prompt: str) -> Result[State, ChatError]:
+def call_llm(
+    state: State, tools: list[Tool], client: OpenAI, prompt: str
+) -> Result[State, ChatError]:
     """
     Calls the LLM with the given prompt and creates a new state and returns it.
     Args:
+        state (State): The current state of the conversation.
+        tools (list[Tool]): The list of available tools for the LLM.
         prompt (str): The prompt to send to the LLM.
         model (str): The model to use for the LLM. Defaults to "gpt-4".
     Returns:
@@ -116,7 +126,7 @@ def call_llm(state: State, client: OpenAI, prompt: str) -> Result[State, ChatErr
     pending_state = prepare_turn(state, prompt)
 
     ### 2. Request a reply (impure) ###
-    reply_result: Result[Reply, ChatError] = request_reply(pending_state, client)
+    reply_result: Result[Reply, ChatError] = request_reply(pending_state, tools, client)
 
     ### 3. Complete the turn (pure) ###
     new_state_result = map(
@@ -128,6 +138,7 @@ def call_llm(state: State, client: OpenAI, prompt: str) -> Result[State, ChatErr
 
 def _run_request(
     state: State,
+    tools: list[Tool],
     client: OpenAI,
     prompt: str,
     responses: Queue[Result[State, ChatError]],
@@ -136,6 +147,7 @@ def _run_request(
     Run the LLM request and send its result to the terminal owner.
     Args:
         state (State): The current state of the conversation.
+        tools (list[Tool]): The list of available tools for the LLM.
         client (OpenAI): The client used to make the request.
         prompt (str): The user's prompt.
         responses (Queue): The queue receiving the request outcome.
@@ -145,7 +157,7 @@ def _run_request(
         Calls the LLM and sends an outcome through the queue.
     """
     try:
-        responses.put(call_llm(state, client, prompt))
+        responses.put(call_llm(state, tools, client, prompt))
     except BaseException as e:
         responses.put(
             create_chat_error(
@@ -156,12 +168,13 @@ def _run_request(
 
 
 def start_request(
-    state: State, client: OpenAI, prompt: str
+    state: State, tools: list[Tool], client: OpenAI, prompt: str
 ) -> Result[Queue[Result[State, ChatError]], ChatError]:
     """
     Start an LLM request in the background.
     Args:
         state (State): The current state of the conversation.
+        tools (list[Tool]): The list of available tools for the LLM.
         client (OpenAI): The client used to make the request.
         prompt (str): The user's prompt.
     Returns:
@@ -173,7 +186,9 @@ def start_request(
     responses: Queue[Result[State, ChatError]] = Queue(maxsize=1)
     try:
         Thread(
-            target=_run_request, args=(state, client, prompt, responses), daemon=True
+            target=_run_request,
+            args=(state, tools, client, prompt, responses),
+            daemon=True,
         ).start()
     except Exception as e:
         return create_chat_error(

@@ -133,6 +133,17 @@ def get_tool_registry() -> Result[list[Tool], ToolError]:
     )
 
 
+def prepare_tools_for_llm(tools: list[Tool]) -> list[dict[str, Any]]:
+    """
+    Prepares the tools for use with the LLM by extracting their declarations.
+    Args:
+        tools (list[Tool]): A list of Tool objects to prepare for the LLM.
+    Returns:
+        list[dict[str, Any]]: A list of tool declarations as dictionaries.
+    """
+    return [tool.declaration for tool in tools]
+
+
 if __name__ == "__main__":
     ...
 #    __   _,_ /_ __,

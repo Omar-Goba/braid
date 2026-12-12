@@ -10,6 +10,7 @@ from ..core import (
     errors,
     StartupError,
     StartupErrorKind,
+    ToolError,
     Ok,
     Result,
     State,
@@ -26,6 +27,7 @@ from ..effects.assets import (
     parse_assets_paths,
     load_assets,
 )
+from ..effects.tools import Tool, get_tool_registry
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
@@ -143,7 +145,7 @@ def create_client(
         )
 
 
-def bootstrap() -> Result[tuple[State, OpenAI, Assets], StartupError]:
+def bootstrap() -> Result[tuple[State, OpenAI, Assets, list[Tool]], StartupError]:
     """
     Bootstraps the application by performing the following steps:
     1. Reads settings from the .env file and environment variables.
@@ -185,11 +187,18 @@ def bootstrap() -> Result[tuple[State, OpenAI, Assets], StartupError]:
             init_state(settings.configuration, assets.system_prompt)
         )
     )
-    if not result.is_ok(state_result):
-        return state_result
     state: State = state_result.value
 
-    return Ok((state, client, assets))
+    ### 6. build the tool registry ###
+    tool_registry_result: Result[list[Tool], ToolError] = get_tool_registry()
+    if not result.is_ok(tool_registry_result):
+        return errors.create_startup_error(
+            kind=StartupErrorKind.TOOL_LOAD_FAILURE,
+            message=f"Failed to build tool registry: {tool_registry_result.error.message}",
+        )
+    tool_registry: list[Tool] = tool_registry_result.value
+
+    return Ok((state, client, assets, tool_registry))
 
 
 if __name__ == "__main__":

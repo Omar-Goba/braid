@@ -19,6 +19,7 @@ class StartupErrorKind(Enum):
     INVALID_SETTINGS = "invalid_settings"
     ASSETS_LOAD_FAILURE = "assets_load_failure"
     CLIENT_INIT_FAILURE = "client_init_failure"
+    TOOL_LOAD_FAILURE = "tool_load_failure"
 
 
 class TerminalErrorKind(Enum):
