@@ -25,6 +25,19 @@ def map[T, U, E](
     result: Result[T, E],
     func: Callable[[T], U],
 ) -> Result[U, E]:
+    """
+    Applies a function to the value of an Ok result, returning a new Ok result with the
+    transformed value. If the result is an Err, it returns the Err unchanged.
+    Args:
+        result (Result[T, E]): The input result, which can be either Ok or Err.
+        func (Callable[[T], U]): A function that takes a value of type T and returns a
+            value of type U.
+    Returns:
+        Result[U, E]: A new result, which is Ok with the transformed value if the input
+            was Ok, or the original Err if the input was Err.
+    Note:
+        use when the function you want to apply does NOT return a result
+    """
     if isinstance(result, Ok):
         return Ok(func(result.value))
     else:
@@ -35,6 +48,19 @@ def bind[T, U, E](
     result: Result[T, E],
     func: Callable[[T], Result[U, E]],
 ) -> Result[U, E]:
+    """
+    Applies a function that returns a Result to the value of an Ok result, returning the
+    new Result. If the result is an Err, it returns the Err unchanged.
+    Args:
+        result (Result[T, E]): The input result, which can be either Ok or Err.
+        func (Callable[[T], Result[U, E]]): A function that takes a value of type T and
+            returns a Result of type U or an error of type E.
+    Returns:
+        Result[U, E]: A new result, which is the result of applying the function if the
+            input was Ok, or the original Err if the input was Err.
+    Note:
+        Use when the function you want to apply returns a result
+    """
     if isinstance(result, Ok):
         return func(result.value)
     else:
@@ -42,6 +68,13 @@ def bind[T, U, E](
 
 
 def is_ok[T, E](result: Result[T, E]) -> TypeIs[Ok[T]]:
+    """
+    Checks if the given result is an Ok result.
+    Args:
+        result (Result[T, E]): The input result, which can be either Ok or Err.
+    Returns:
+        TypeIs[Ok[T]]: True if the result is an Ok, False otherwise.
+    """
     return isinstance(result, Ok)
 
 
@@ -49,7 +82,18 @@ def traverse[T, U, E](
     values: list[T],
     func: Callable[[T], Result[U, E]],
 ) -> Result[list[U], E]:
-    """"""
+    """
+    Applies a function that returns a Result to each value in a list, collecting the
+    results into a new list. If any application of the function returns an Err, the
+    traversal stops and the Err is returned.
+    Args:
+        values (list[T]): A list of input values of type T.
+        func (Callable[[T], Result[U, E]]): A function that takes a value of type T and
+            returns a Result of type U or an error of type E.
+    Returns:
+        Result[list[U], E]: A new result, which is Ok with a list of transformed values
+            if all applications of the function were Ok, or the first Err encountered.
+    """
     ### init an empty collection of results ###
     results: list[U] = []
 
