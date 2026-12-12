@@ -30,6 +30,7 @@ class TerminalErrorKind(Enum):
 class ToolErrorKind(Enum):
     INVALID_TOOL = "invalid_tool"
     TOOL_EXECUTION_FAILURE = "tool_execution_failure"
+    TOOL_NOT_FOUND = "tool_not_found"
 
 
 @dataclass(frozen=True, slots=True)

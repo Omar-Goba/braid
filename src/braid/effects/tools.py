@@ -8,6 +8,7 @@ import inspect
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core.errors import ToolError, ToolErrorKind, create_tool_error
+from ..core.turn import ToolCall, ToolCallResult
 from ..core.result import Result, Ok, traverse
 from ..core import result
 
@@ -55,7 +56,7 @@ def construct_declaration(
         func_type_hints = get_type_hints(func)
     except TypeError as e:
         return create_tool_error(
-            kind=ToolErrorKind.INVALID_FUNCTION,
+            kind=ToolErrorKind.INVALID_TOOL,
             message=f"Failed to get type hints for function '{func_name}': {e}",
         )
 
@@ -133,6 +134,25 @@ def get_tool_registry() -> Result[list[Tool], ToolError]:
     )
 
 
+def find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolError]:
+    """
+    Finds a tool in the tool registry by its name.
+    Args:
+        tool_name (str): The name of the tool to find.
+        tools_registry (list[Tool]): The list of available tools.
+    Returns:
+        Result[Tool, ToolError]: A Result object containing either the found Tool
+            object or a ToolError object if the tool was not found.
+    """
+    for tool in tools_registry:
+        if tool.name == tool_name:
+            return Ok(tool)
+    return create_tool_error(
+        kind=ToolErrorKind.TOOL_NOT_FOUND,
+        message=f"Tool '{tool_name}' not found in the registry.",
+    )
+
+
 def prepare_tools_for_llm(tools: list[Tool]) -> list[dict[str, Any]]:
     """
     Prepares the tools for use with the LLM by extracting their declarations.
@@ -142,6 +162,55 @@ def prepare_tools_for_llm(tools: list[Tool]) -> list[dict[str, Any]]:
         list[dict[str, Any]]: A list of tool declarations as dictionaries.
     """
     return [tool.declaration for tool in tools]
+
+
+def _run_tool_call(tool: Tool, tool_call: ToolCall) -> Result[Any, ToolError]:
+    """
+    Executes a tool call by invoking the corresponding function with the provided
+    arguments. The function is called with the arguments extracted from the tool's
+    declaration. If the function call is successful, the result is returned as an Ok
+    result. If an error occurs during the function call, a ToolError is returned.
+    Args:
+        tool (Tool): The Tool object containing the function to call and its
+            declaration.
+        tool_call (ToolCall): The ToolCall object containing the arguments for the
+            function call.
+    Returns:
+        Result[Any, ToolError]: A Result object containing either the result of the
+            function call or a ToolError object if an error occurred.
+    Note:
+        This Function is INPURE
+    """
+    ### get the function and arguments from the tool and tool call ###
+    func = tool.func
+    args = tool_call.args
+
+    ### make the function call and handle any exceptions ###
+    try:
+        output = func(**args)
+        return Ok(output)
+    except Exception as e:
+        return create_tool_error(
+            kind=ToolErrorKind.TOOL_EXECUTION_FAILURE,
+            message=f"Tool '{tool.name}' execution failed with error: {e}",
+        )
+
+
+def run_tool_call_for_llm(tool: ToolCall, tools_registry: list[Tool]) -> ToolCallResult:
+    """"""
+    ### find the tool in the registry ###
+    tool_result = find_tool(tool.name, tools_registry)
+
+    ### if the tool was found, run the tool call ###
+    tool_call_result_raw = result.bind(
+        tool_result,
+        lambda found_tool: _run_tool_call(found_tool, tool),
+    )
+
+    return ToolCallResult(
+        call_id=tool.call_id,
+        result=tool_call_result_raw,
+    )
 
 
 if __name__ == "__main__":

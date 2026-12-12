@@ -4,6 +4,8 @@ from typing import Any
 
 ### LOCAL IMPORTS ###
 from .state import State, Role, Usage, append_message
+from .errors import ToolError
+from .result import Result
 
 ### STATE MANAGEMENT ###
 # None
@@ -15,6 +17,12 @@ class ToolCall:
     call_id: str
     name: str
     args: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCallResult:
+    call_id: str
+    result: Result[Any, ToolError]
 
 
 @dataclass(frozen=True, slots=True)
