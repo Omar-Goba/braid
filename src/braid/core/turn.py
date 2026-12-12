@@ -1,5 +1,6 @@
 ### GLOBAL IMPORTS ###
 from dataclasses import dataclass
+from typing import Any
 
 ### LOCAL IMPORTS ###
 from .state import State, Role, Usage, append_message
