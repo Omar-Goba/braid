@@ -1,18 +1,15 @@
-### GLOBAL IMPORTS ###
+### ~~~ GLOBAL IMPORTS ~~~ ###
 from openai.types.responses import Response
 from threading import Thread
 from openai import OpenAI
 from queue import Queue
 
 
-### LOCAL IMPORTS ###
+### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core.state import State, get_conversation
 from ..core.turn import Reply, prepare_turn, complete_turn
 from ..core.errors import ChatError, ChatErrorKind, create_chat_error
 from ..core.result import Result, Ok, map
-
-### STATE MANAGEMENT ###
-# None
 
 
 ### ~~~ FUNCTIONS ~~~ ###
