@@ -1,5 +1,5 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from openai.types.responses import Response, ResponseOutputItem
+from openai.types.responses import Response, ResponseOutputItem, EasyInputMessage
 from threading import Thread
 from openai import OpenAI
 from queue import Queue
@@ -7,12 +7,24 @@ import json
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from ..core import ToolCall
-from ..core.state import State, get_conversation
-from ..core.turn import Reply, prepare_turn, complete_turn
-from ..core.errors import ChatError, ChatErrorKind, create_chat_error
-from ..core.result import Result, Ok, map
+from ..core import (
+    Message,
+    ToolCall,
+    ToolCallResult,
+    ConversationEvent,
+    State,
+    Reply,
+    ChatError,
+    ChatErrorKind,
+    Result,
+    Ok,
+    Err,
+)
 from ..effects.tools import Tool, prepare_tools_for_llm
+from ..core.turn import prepare_turn, complete_turn
+from ..core.errors import create_chat_error
+from ..core.state import get_conversation
+from ..core.result import map, traverse, is_ok
 
 
 ### ~~~ FUNCTIONS ~~~ ###
@@ -93,6 +105,79 @@ def interpret_response(response: Response) -> Result[Reply, ChatError]:
     return Ok(reply)
 
 
+def serialise_event(event: ConversationEvent) -> Result[dict, ChatError]:
+    """
+    Serialises a ConversationEvent into a dictionary suitable for sending to the LLM.
+    Args:
+        event (ConversationEvent): The event to serialise.
+    Returns:
+        Result[dict, ChatError]: A Result object containing either a dictionary
+            representation of the event or a ChatError object.
+    """
+    ### serialise the event using structural pattern matching ###
+    match event:
+        ## 1. serialise a message event ##
+        case Message(role=role, content=content):
+            return Ok({"role": role.value, "content": content})
+        ## 2. serialise a tool call event ##
+        case ToolCall(call_id=call_id, name=name, args=args):
+            try:
+                return Ok(
+                    {
+                        "type": "function_call",
+                        "call_id": call_id,
+                        "name": name,
+                        "arguments": json.dumps(args),
+                    }
+                )
+            except (TypeError, ValueError) as e:
+                return create_chat_error(
+                    kind=ChatErrorKind.INVALID_RESPONSE,
+                    message=f"Failed to serialise tool call arguments: {e}",
+                )
+        ## 3. serialise a tool call result event with a string result ##
+        case ToolCallResult(call_id=call_id, result=Ok(result)) if isinstance(
+            result, str
+        ):
+            return Ok(
+                {
+                    "type": "function_call_output",
+                    "call_id": call_id,
+                    "output": result,
+                }
+            )
+        ## 4. serialise a tool call result event with a non-string result ##
+        case ToolCallResult(call_id=call_id, result=Ok(result)):
+            try:
+                return Ok(
+                    {
+                        "type": "function_call_output",
+                        "call_id": call_id,
+                        "output": json.dumps(result),
+                    }
+                )
+            except (TypeError, ValueError) as e:
+                return create_chat_error(
+                    kind=ChatErrorKind.INVALID_RESPONSE,
+                    message=f"Failed to serialise tool call result: {e}",
+                )
+        ## 5. serialise a tool call result event with an error ##
+        case ToolCallResult(call_id=call_id, result=Err(error)):
+            return Ok(
+                {
+                    "type": "function_call_output",
+                    "call_id": call_id,
+                    "output": f"Error({error.kind.value}): {error.message}",
+                }
+            )
+        ## 6. handle unknown event types ##
+        case _:
+            return create_chat_error(
+                kind=ChatErrorKind.INVALID_RESPONSE,
+                message=f"Unknown event type: {event}",
+            )
+
+
 def request_reply(
     state: State, tools: list[Tool], client: OpenAI
 ) -> Result[Reply, ChatError]:
@@ -110,14 +195,23 @@ def request_reply(
         function `prepare_turn` to have been called before this stage.
         > this is subject to change when we do tool calls
     """
-    ### transform the logs to a dict object to be passed ###
-    conversation: list[dict] = get_conversation(state)
+    ### transform the states to a flat list of events ###
+    conversation: list[ConversationEvent] = get_conversation(state)
+
+    ### traverse the conversation and serialise each event ###
+    serialised_conversation_result: Result[list[dict], ChatError] = traverse(
+        conversation, serialise_event
+    )
+
+    ### early return if serialisation failed ###
+    if not is_ok(serialised_conversation_result):
+        return serialised_conversation_result
 
     ### make the call ###
     try:
         response_object = client.responses.create(
             model=state.config.model,
-            input=conversation,  # type: ignore
+            input=serialised_conversation_result.value,  # type: ignore
             tools=prepare_tools_for_llm(tools),  # type: ignore
         )
     except Exception as e:
