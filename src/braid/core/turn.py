@@ -54,11 +54,11 @@ def complete_turn(state: State, reply: Reply) -> State:
     """
     usage = Usage(input_tokens=reply.input_tokens, output_tokens=reply.output_tokens)
     message_event = (
-        [Message(role=Role.ASSISTANT, content=reply.text)] if reply.text else []
+        (Message(role=Role.ASSISTANT, content=reply.text),) if reply.text else ()
     )
     return append_new_state(
         state=state,
-        events=message_event + reply.tools,
+        events=message_event + tuple(reply.tools),
         usage=usage,
     )
 
