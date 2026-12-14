@@ -67,6 +67,10 @@ def append_new_state(
     Returns:
         new_state (State): the new state linked
     """
+    ### skip if no new events are provided ###
+    if len(events) == 0:
+        return state  # TODO: a change in config or usuage gets discarded
+
     new_state = State(
         config=config if config is not None else state.config,
         usage=usage,
