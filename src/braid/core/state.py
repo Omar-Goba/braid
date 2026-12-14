@@ -1,5 +1,5 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
@@ -22,7 +22,7 @@ class Usage:
 @dataclass(frozen=True, slots=True)
 class State:
     config: Configuration
-    events: list[ConversationEvent]
+    events: tuple[ConversationEvent, ...]
     usage: Usage | None = None
     prev_state: State | None = None
 
@@ -43,7 +43,7 @@ def init_state(
     ### system prompt always produces one event ###
     state = State(
         config=config,
-        events=[Message(role=Role.SYSTEM, content=system_prompt)],
+        events=(Message(role=Role.SYSTEM, content=system_prompt),),
         usage=None,
         prev_state=None,
     )
@@ -51,9 +51,9 @@ def init_state(
     return state
 
 
-def _append_new_state(
+def append_new_state(
     state: State,
-    events: list[ConversationEvent],
+    events: Sequence[ConversationEvent],
     *,
     usage: Usage | None = None,
     config: Configuration | None = None,
@@ -62,7 +62,7 @@ def _append_new_state(
     Appends a new state with the provided events, usage, and optional configuration.
     Args:
         state (State): the latest state we have reached so far
-        events (list[ConversationEvent]): the new events to append
+        events (tuple[ConversationEvent]): the new events to append
         config (Configuration|None): optional configs to switch models mid convo
     Returns:
         new_state (State): the new state linked
@@ -70,7 +70,7 @@ def _append_new_state(
     new_state = State(
         config=config if config is not None else state.config,
         usage=usage,
-        events=events,
+        events=tuple(events),
         prev_state=state,
     )
 
@@ -96,7 +96,7 @@ def append_message(
     Returns:
         new_state (State): the new state linked
     """
-    return _append_new_state(
+    return append_new_state(
         state=state,
         events=[Message(content=content, role=role)],
         usage=usage,

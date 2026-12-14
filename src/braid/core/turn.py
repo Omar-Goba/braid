@@ -1,10 +1,10 @@
 ### GLOBAL IMPORTS ###
 from dataclasses import dataclass
-from typing import Any
+from functools import partial
 
 ### LOCAL IMPORTS ###
-from .state import State, Usage, append_message
-from .events import ToolCall, Role
+from .state import State, Usage, append_message, append_new_state
+from .events import ToolCall, Role, Message
 
 ### STATE MANAGEMENT ###
 # None
@@ -51,19 +51,16 @@ def complete_turn(state: State, reply: Reply) -> State:
         the incoming state must have the appended user state thus we require the
         function `prepare_turn` AND `request_reply` to have been called before this
         stage.
-        > this is subject to change when we do tool calls
     """
-    ### update the state with the response ###
-    new_state = append_message(
-        content=reply.text,
-        role=Role.ASSISTANT,
-        usage=Usage(
-            input_tokens=reply.input_tokens,
-            output_tokens=reply.output_tokens,
-        ),
-        state=state,
+    usage = Usage(input_tokens=reply.input_tokens, output_tokens=reply.output_tokens)
+    message_event = (
+        [Message(role=Role.ASSISTANT, content=reply.text)] if reply.text else []
     )
-    return new_state
+    return append_new_state(
+        state=state,
+        events=message_event + reply.tools,
+        usage=usage,
+    )
 
 
 if __name__ == "__main__":
