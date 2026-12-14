@@ -113,30 +113,29 @@ def iter_states(state: State) -> Iterator[State]:
     Yields:
         State: each state in the chain, starting from the latest and going backwards
     """
-    current_state = state
+    current_state: State | None = state
     while current_state is not None:
         yield current_state
         current_state = current_state.prev_state
 
 
-def get_conversation(state: State) -> list[dict]:
+def get_conversation(state: State) -> list[ConversationEvent]:
     """
     This function recovers the entire log of messages given a state
     Args:
         state (State): the current latest state
     Returns:
-        messages (list[dict]): the actual conversation but in vanila types
+        list[ConversationEvent]: a list of all conversation events in chronological
+        order
+    Note:
+        No Serialization is done here
     """
-    reversed_messages: list[dict] = []
-    for s in iter_states(state):
-        reversed_messages.append(
-            {
-                "role": s.message.role.value,
-                "content": s.message.content,
-            }
-        )
+    list_of_state: list[State] = list(iter_states(state))[::-1]
+    list_of_events: list[ConversationEvent] = [
+        event for state in list_of_state for event in state.events
+    ]
 
-    return list(reversed(reversed_messages))
+    return list_of_events
 
 
 if __name__ == "__main__":
