@@ -1,5 +1,5 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from openai.types.responses import Response, ResponseOutputItem, EasyInputMessage
+from openai.types.responses import Response, ResponseOutputItem
 from threading import Thread
 from openai import OpenAI
 from queue import Queue
@@ -20,11 +20,12 @@ from ..core import (
     Ok,
     Err,
 )
-from ..effects.tools import Tool, prepare_tools_for_llm
+from ..effects.tools import Tool, prepare_tools_for_llm, run_tool_call_for_llm
 from ..core.turn import prepare_turn, complete_turn
 from ..core.errors import create_chat_error
-from ..core.state import get_conversation
-from ..core.result import map, traverse, is_ok
+from ..core.state import get_conversation, append_new_state
+from ..core.result import traverse, is_ok
+from ..core import result
 
 
 ### ~~~ FUNCTIONS ~~~ ###
@@ -226,6 +227,38 @@ def request_reply(
     return result
 
 
+def process_reply(
+    state: State,
+    tools: list[Tool],
+    reply: Reply,
+) -> State:
+    """
+    Processes the reply from the LLM and updates the conversation state accordingly.
+    Args:
+        state (State): The current state of the conversation.
+        tools (list[Tool]): The list of available tools for the LLM.
+        reply (Reply): The reply from the LLM containing text, tool calls, and token
+            usage information.
+    Returns:
+        State: The updated state of the conversation after processing the reply.
+    """
+    ### 1. complete the turn (pure) ###
+    new_state = complete_turn(state, reply)
+
+    ### 2. handle tool calls (impure) ###
+    tool_call_responses: list[ToolCallResult] = [
+        run_tool_call_for_llm(tool_call, tools) for tool_call in reply.tools
+    ]
+
+    ### 3. append the new state to the conversation (pure) ###
+    new_state = append_new_state(
+        state=new_state,
+        events=tool_call_responses,
+    )
+
+    return new_state
+
+
 def call_llm(
     state: State, tools: list[Tool], client: OpenAI, prompt: str
 ) -> Result[State, ChatError]:
@@ -246,9 +279,10 @@ def call_llm(
     ### 2. Request a reply (impure) ###
     reply_result: Result[Reply, ChatError] = request_reply(pending_state, tools, client)
 
-    ### 3. Complete the turn (pure) ###
-    new_state_result = map(
-        reply_result, lambda reply: complete_turn(pending_state, reply)
+    ### 3. process the reply (impure) ###
+    new_state_result = result.map(
+        reply_result,
+        lambda r: process_reply(pending_state, tools, r),
     )
 
     return new_state_result
