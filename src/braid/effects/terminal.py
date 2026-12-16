@@ -11,9 +11,11 @@ import tty
 import re
 import os
 
+
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core.errors import TerminalError, TerminalErrorKind, create_terminal_error
-from ..core import State, Role, state, result, Ok, Result
+from ..core import State, Role, state, result, Ok, Result, Message
+from ..core.state import get_conversation
 from .assets import TerminalAssets
 
 ### ~~~ TYPE DEFINITIONS ~~~ ###
@@ -287,17 +289,11 @@ def build_buffer(
     )
 
     ### get the full conversation from the state ###
-    conversation: list[State] = list(
-        filter(
-            lambda s: s.message.role in [Role.USER, Role.ASSISTANT],
-            state.iter_states(cur_state),
-        )
-    )[::-1]  # reverse the order to have the latest message at the bottom
+    conversation: list[Message] = get_conversation(cur_state)
 
     ### wrap the banner and conversation into terminal rows ###
     content_buffer: list[str] = _wrap_text(banner, width) if banner else []
-    for s in conversation:
-        msg = s.message
+    for msg in conversation:
         marker = user_marker if msg.role == Role.USER else assistant_marker
         separator = "" if not marker or marker[-1].isspace() else " "
         content_buffer.extend(_wrap_text(f"{marker}{separator}{msg.content}", width))

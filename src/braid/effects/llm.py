@@ -1,4 +1,4 @@
-### ~~~ GLOBAL IMPORTS ~~~ ###
+## ~~~ GLOBAL IMPORTS ~~~ ###
 from openai.types.responses import Response, ResponseOutputItem
 from threading import Thread
 from openai import OpenAI
@@ -23,7 +23,7 @@ from ..core import (
 from ..effects.tools import Tool, prepare_tools_for_llm, run_tool_call_for_llm
 from ..core.turn import prepare_turn, complete_turn
 from ..core.errors import create_chat_error
-from ..core.state import get_conversation, append_new_state
+from ..core.state import get_events, append_new_state
 from ..core.result import traverse, is_ok
 from ..core import result
 
@@ -197,7 +197,7 @@ def request_reply(
         > this is subject to change when we do tool calls
     """
     ### transform the states to a flat list of events ###
-    conversation: list[ConversationEvent] = get_conversation(state)
+    conversation: list[ConversationEvent] = get_events(state)
 
     ### traverse the conversation and serialise each event ###
     serialised_conversation_result: Result[list[dict], ChatError] = traverse(

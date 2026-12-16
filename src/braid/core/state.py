@@ -123,7 +123,7 @@ def iter_states(state: State) -> Iterator[State]:
         current_state = current_state.prev_state
 
 
-def get_conversation(state: State) -> list[ConversationEvent]:
+def get_events(state: State) -> list[ConversationEvent]:
     """
     This function recovers the entire log of messages given a state
     Args:
@@ -140,6 +140,27 @@ def get_conversation(state: State) -> list[ConversationEvent]:
     ]
 
     return list_of_events
+
+
+def get_conversation(state: State) -> list[Message]:
+    """
+    This function recovers the entire log of messages given a state
+    Args:
+        state (State): the current latest state
+    Returns:
+        list[Message]: a list of all messages in chronological order
+    Note:
+        This function filters out any events that are not messages or do not have the
+        role of USER or ASSISTANT.
+    """
+    list_of_events: list[ConversationEvent] = get_events(state)
+    list_of_messages: list[Message] = [
+        event
+        for event in list_of_events
+        if isinstance(event, Message) and event.role in {Role.USER, Role.ASSISTANT}
+    ]
+
+    return list_of_messages
 
 
 if __name__ == "__main__":
