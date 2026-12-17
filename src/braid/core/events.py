@@ -5,7 +5,7 @@ from typing import Any
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .errors import ToolError
-from .result import Result
+from ..fp import Result
 
 
 ### ~~~ TYPES DEFINITION ~~~ ###

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .result import Err
+from ..fp import Err
 
 
 ### ~~~ TYPES DEFINITION ~~~ ###

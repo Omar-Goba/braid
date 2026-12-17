@@ -8,10 +8,8 @@ import inspect
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core.errors import ToolError, ToolErrorKind, create_tool_error
+from ..fp import result, trampoline, Result, Ok, Step, Done, Bounce
 from ..core import ToolCall, ToolCallResult
-from ..core.result import Result, Ok, traverse
-from ..core.trampoline import Step, Done, Bounce, run
-from ..core import result
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
@@ -123,7 +121,7 @@ def get_tool_registry() -> Result[list[Tool], ToolError]:
     names = [func.__name__ for func in functions]
 
     ### get the tools ###
-    tools = traverse(functions, construct_declaration)
+    tools = result.traverse(functions, construct_declaration)
 
     ### map the tools cuz its the only monad we have from the inputs ###
     return result.map(
@@ -167,7 +165,7 @@ def _find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolE
         return Bounce(lambda: search(index + 1))
 
     ### run the bouncer and return the result ###
-    return run(search(0))
+    return trampoline.run(search(0))
 
 
 def find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolError]:

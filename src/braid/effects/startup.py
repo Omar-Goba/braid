@@ -6,13 +6,10 @@ import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core import (
-    result,
     errors,
     StartupError,
     StartupErrorKind,
     ToolError,
-    Ok,
-    Result,
     State,
     Configuration,
     Model,
@@ -28,6 +25,7 @@ from ..effects.assets import (
     load_assets,
 )
 from ..effects.tools import Tool, get_tool_registry
+from ..fp import result, Result, Ok
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###

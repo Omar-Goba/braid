@@ -7,14 +7,15 @@ from queue import Empty
 ### LOCAL IMPORTS ###
 from .effects import startup, terminal, llm
 from .effects.tools import Tool
-from .core import result, State, Role
 from .core.errors import TerminalError
 from .core.state import append_message
+from .fp import result, Result, Ok
+from .core import State, Role
 
 
 def main_loop(
     state: State, tools: list[Tool], client: llm.OpenAI, assets: startup.Assets
-) -> result.Result[int, TerminalError]:
+) -> Result[int, TerminalError]:
     """
     Main loop of the application.
     1. Read user input
@@ -108,7 +109,7 @@ def main_loop(
         state = outcome.value
         status = ""
 
-    return result.Ok(0)
+    return Ok(0)
 
 
 def main() -> int:
@@ -136,7 +137,7 @@ def main() -> int:
     try:
         loop_result = main_loop(state, tools, client, assets)
     except KeyboardInterrupt:
-        loop_result = result.Ok(0)
+        loop_result = Ok(0)
     finally:
         restore_result = terminal.restore_normal_screen()
 

@@ -16,16 +16,12 @@ from ..core import (
     Reply,
     ChatError,
     ChatErrorKind,
-    Result,
-    Ok,
-    Err,
 )
 from ..effects.tools import Tool, prepare_tools_for_llm, run_tool_call_for_llm
+from ..fp import result, trampoline, Result, Ok, Err, Step, Done, Bounce
+from ..core.state import get_events, append_new_state
 from ..core.turn import prepare_turn, complete_turn
 from ..core.errors import create_chat_error
-from ..core.state import get_events, append_new_state
-from ..core.result import traverse, is_ok
-from ..core.trampoline import Step, Done, Bounce, run
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 MAX_TOOL_ITER = 5
@@ -203,12 +199,12 @@ def request_reply(
     conversation: list[ConversationEvent] = get_events(state)
 
     ### traverse the conversation and serialise each event ###
-    serialised_conversation_result: Result[list[dict], ChatError] = traverse(
+    serialised_conversation_result: Result[list[dict], ChatError] = result.traverse(
         conversation, serialise_event
     )
 
     ### early return if serialisation failed ###
-    if not is_ok(serialised_conversation_result):
+    if not result.is_ok(serialised_conversation_result):
         return serialised_conversation_result
 
     ### make the call ###
@@ -225,9 +221,7 @@ def request_reply(
         )
 
     ### interpret the response and return the result ###
-    result: Result = interpret_response(response_object)
-
-    return result
+    return interpret_response(response_object)
 
 
 def process_reply(
@@ -305,7 +299,7 @@ def run_turn(
         reply_result = request_reply(current_state, tools, client)
 
         ### 2.2. base case check [error on reply] (pure) ###
-        if not is_ok(reply_result):
+        if not result.is_ok(reply_result):
             return Done(reply_result)
         reply = reply_result.value
 
@@ -319,7 +313,7 @@ def run_turn(
         ### 2.5. recursive case (pure) ###
         return Bounce(lambda: _turn(new_state, remaining - 1))
 
-    return run(_turn(pending_state, MAX_TOOL_ITER))
+    return trampoline.run(_turn(pending_state, MAX_TOOL_ITER))
 
 
 def _run_request(

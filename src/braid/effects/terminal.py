@@ -14,9 +14,10 @@ import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from ..core.errors import TerminalError, TerminalErrorKind, create_terminal_error
-from ..core import State, Role, state, result, Ok, Result, Message
+from ..core import State, Role, state, Message
 from ..core.state import get_conversation
 from .assets import TerminalAssets
+from ..fp import result, Result, Ok
 
 ### ~~~ TYPE DEFINITIONS ~~~ ###
 TerminalSize = tuple[int, int]

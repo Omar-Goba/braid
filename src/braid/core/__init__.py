@@ -1,4 +1,4 @@
-"""Immutable conversation models and functional result types."""
+"""Immutable conversation models and error types."""
 
 from .config import Configuration, Model
 from .errors import (
@@ -12,7 +12,6 @@ from .errors import (
     ToolErrorKind,
 )
 from .events import Message, Role, ToolCall, ToolCallResult, ConversationEvent
-from .result import Err, Ok, Result
 from .state import State, Usage
 from .turn import Reply
 
@@ -20,11 +19,8 @@ __all__ = [
     "ChatError",
     "ChatErrorKind",
     "Configuration",
-    "Err",
     "Model",
-    "Ok",
     "Reply",
-    "Result",
     "Role",
     "Message",
     "ToolCall",

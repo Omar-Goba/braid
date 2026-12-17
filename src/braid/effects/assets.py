@@ -4,9 +4,10 @@ from pathlib import Path
 import json
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from ..core.config import AssetsPaths
-from ..core import result, Result, Ok, StartupErrorKind, StartupError, errors
+from ..core import StartupErrorKind, StartupError, errors
 from ..core.terminal import Throbber, TerminalAssets
+from ..core.config import AssetsPaths
+from ..fp import result, Result, Ok
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 ASSETS_PATHS_SPECIFICATIONS = {
