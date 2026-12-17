@@ -3,8 +3,8 @@ from functools import partial
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.conversation import GenerationConfig, Role, state
+from braid.startup import assets, config
 from . import input, output, screen
-from braid.effects import assets
 from braid.fp import result
 
 
@@ -19,7 +19,7 @@ def main() -> None:
     ):
         conversation = state.append_message(conversation, text, role)
 
-    loaded = result.bind(assets.parse_assets_paths({}), assets.load_assets)
+    loaded = result.bind(config.parse_assets_paths({}), assets.load_assets)
     if not result.is_ok(loaded):
         raise SystemExit(loaded.error.message)
     redraw = partial(

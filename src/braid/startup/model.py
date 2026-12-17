@@ -4,6 +4,7 @@ from pathlib import Path
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.conversation import GenerationConfig
+from braid.terminal import TerminalAssets
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
@@ -28,6 +29,15 @@ class Settings:
     assets_paths: AssetsPaths
     configuration: GenerationConfig
 
+
+@dataclass(frozen=True, slots=True)
+class Assets:
+    system_prompt: str
+    terminal_assets: TerminalAssets
+
+
+### ~~~ FUNCTIONS ~~~ ###
+# None
 
 if __name__ == "__main__":
     ...

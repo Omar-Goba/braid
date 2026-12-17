@@ -6,7 +6,7 @@ from enum import Enum
 from braid.fp import Err
 
 
-### ~~~ TYPES DEFINITION ~~~ ###
+### ~~~ TYPE DEFINITION ~~~ ###
 class StartupErrorKind(Enum):
     INVALID_SETTINGS = "invalid_settings"
     ASSETS_LOAD_FAILURE = "assets_load_failure"

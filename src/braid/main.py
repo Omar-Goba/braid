@@ -8,14 +8,14 @@ from queue import Empty
 ### LOCAL IMPORTS ###
 from braid.terminal import TerminalError, input as keyboard, output, screen
 from braid.conversation import State, Role, state as history
+from braid.startup import Assets, bootstrap as startup
 from braid.fp import result, Result, Ok
-from braid.effects import startup
 from braid.agent import worker
 from braid.tools import Tool
 
 
 def main_loop(
-    state: State, tools: list[Tool], client: OpenAI, assets: startup.Assets
+    state: State, tools: list[Tool], client: OpenAI, assets: Assets
 ) -> Result[int, TerminalError]:
     """
     Main loop of the application.
@@ -26,7 +26,7 @@ def main_loop(
     Args:
         state (State): The current state of the application.
         client (OpenAI): The OpenAI client for making LLM calls.
-        assets (startup.Assets): The assets used in the terminal.
+        assets (Assets): The assets used in the terminal.
         tools (list[Tool]): The list of available tools for the LLM.
     Returns:
         Result[int, TerminalError]: Exit code or a terminal error.
