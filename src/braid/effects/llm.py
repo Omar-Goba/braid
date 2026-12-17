@@ -7,21 +7,12 @@ import json
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from ..core import (
-    Message,
-    ToolCall,
-    ToolCallResult,
-    ConversationEvent,
-    State,
-    Reply,
-    ChatError,
-    ChatErrorKind,
-)
-from ..effects.tools import Tool, prepare_tools_for_llm, run_tool_call_for_llm
-from ..fp import result, trampoline, Result, Ok, Err, Step, Done, Bounce
-from ..core.state import get_events, append_new_state
-from ..core.turn import prepare_turn, complete_turn
-from ..core.errors import create_chat_error
+from braid.fp import result, trampoline, Result, Ok, Err, Step, Done, Bounce
+from braid.tools import Tool, ToolCall, ToolCallResult, registry, execution
+from braid.core.errors import ChatError, ChatErrorKind, create_chat_error
+from braid.core.state import State, get_events, append_new_state
+from braid.core.turn import Reply, prepare_turn, complete_turn
+from braid.core.events import Message, ConversationEvent
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 MAX_TOOL_ITER = 5
@@ -212,7 +203,7 @@ def request_reply(
         response_object = client.responses.create(
             model=state.config.model,
             input=serialised_conversation_result.value,  # type: ignore
-            tools=prepare_tools_for_llm(tools),  # type: ignore
+            tools=registry.prepare_tools_for_llm(tools),  # type: ignore
         )
     except Exception as e:
         return create_chat_error(
@@ -246,7 +237,7 @@ def process_reply(
 
     ### 2. handle tool calls (impure) ###
     tool_call_responses: list[ToolCallResult] = [
-        run_tool_call_for_llm(tool_call, tools) for tool_call in reply.tools
+        execution.run_tool_call_for_llm(tool_call, tools) for tool_call in reply.tools
     ]
 
     ### 3. append the new state to the conversation (pure) ###

@@ -1,11 +1,9 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .errors import ToolError
-from ..fp import Result
+from braid.tools import ToolCall, ToolCallResult
 
 
 ### ~~~ TYPES DEFINITION ~~~ ###
@@ -19,19 +17,6 @@ class Role(StrEnum):
 class Message:
     role: Role
     content: str
-
-
-@dataclass(frozen=True, slots=True)
-class ToolCall:
-    call_id: str
-    name: str
-    args: dict[str, Any]
-
-
-@dataclass(frozen=True, slots=True)
-class ToolCallResult:
-    call_id: str
-    result: Result[Any, ToolError]
 
 
 ### define the sum type for conversation events ###

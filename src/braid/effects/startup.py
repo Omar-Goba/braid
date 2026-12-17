@@ -5,27 +5,26 @@ import math
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from ..core import (
+from braid.core import (
     errors,
     StartupError,
     StartupErrorKind,
     ToolError,
-    State,
     Configuration,
     Model,
 )
-from ..core.state import init_state
-from ..core.config import (
+from braid.core.state import State, init_state
+from braid.core.config import (
     ConnectionSettings,
     Settings,
 )
-from ..effects.assets import (
+from .assets import (
     Assets,
     parse_assets_paths,
     load_assets,
 )
-from ..effects.tools import Tool, get_tool_registry
-from ..fp import result, Result, Ok
+from braid.fp import result, Result, Ok
+from braid.tools import Tool, registry
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
@@ -188,7 +187,7 @@ def bootstrap() -> Result[tuple[State, OpenAI, Assets, list[Tool]], StartupError
     state: State = state_result.value
 
     ### 6. build the tool registry ###
-    tool_registry_result: Result[list[Tool], ToolError] = get_tool_registry()
+    tool_registry_result: Result[list[Tool], ToolError] = registry.get_tool_registry()
     if not result.is_ok(tool_registry_result):
         return errors.create_startup_error(
             kind=StartupErrorKind.TOOL_LOAD_FAILURE,

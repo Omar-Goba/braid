@@ -4,7 +4,8 @@ from enum import Enum
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.core import Reply, ChatError
+from braid.core.errors import ChatError
+from braid.core.turn import Reply
 from braid.fp import Result
 
 

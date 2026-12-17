@@ -1,10 +1,10 @@
 ### GLOBAL IMPORTS ###
 from dataclasses import dataclass
-from functools import partial
 
 ### LOCAL IMPORTS ###
 from .state import State, Usage, append_message, append_new_state
-from .events import ToolCall, Role, Message
+from .events import Role, Message
+from braid.tools import ToolCall
 
 ### STATE MANAGEMENT ###
 # None

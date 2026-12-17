@@ -5,12 +5,12 @@ from queue import Empty
 
 
 ### LOCAL IMPORTS ###
-from .effects import startup, terminal, llm
-from .effects.tools import Tool
-from .core.errors import TerminalError
-from .core.state import append_message
-from .fp import result, Result, Ok
-from .core import State, Role
+from braid.core.state import State, append_message
+from braid.effects import startup, terminal, llm
+from braid.core.errors import TerminalError
+from braid.fp import result, Result, Ok
+from braid.core.events import Role
+from braid.tools import Tool
 
 
 def main_loop(

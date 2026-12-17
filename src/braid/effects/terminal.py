@@ -13,11 +13,12 @@ import os
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from ..core.errors import TerminalError, TerminalErrorKind, create_terminal_error
-from ..core import State, Role, state, Message
-from ..core.state import get_conversation
-from .assets import TerminalAssets
-from ..fp import result, Result, Ok
+from braid.core.errors import TerminalError, TerminalErrorKind, create_terminal_error
+from braid.core.state import State, get_conversation
+from braid.core.terminal import TerminalAssets
+from braid.core.events import Role, Message
+from braid.fp import result, Result, Ok
+from braid.core import state
 
 ### ~~~ TYPE DEFINITIONS ~~~ ###
 TerminalSize = tuple[int, int]

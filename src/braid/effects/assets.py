@@ -4,10 +4,10 @@ from pathlib import Path
 import json
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from ..core import StartupErrorKind, StartupError, errors
-from ..core.terminal import Throbber, TerminalAssets
-from ..core.config import AssetsPaths
-from ..fp import result, Result, Ok
+from braid.core import StartupErrorKind, StartupError, errors
+from braid.core.terminal import Throbber, TerminalAssets
+from braid.core.config import AssetsPaths
+from braid.fp import result, Result, Ok
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 ASSETS_PATHS_SPECIFICATIONS = {

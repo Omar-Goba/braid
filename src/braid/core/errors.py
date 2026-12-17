@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from ..fp import Err
+from braid.fp import Err
 
 
 ### ~~~ TYPES DEFINITION ~~~ ###

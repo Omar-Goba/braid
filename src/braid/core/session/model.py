@@ -2,8 +2,8 @@
 from dataclasses import dataclass
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.core import State
 from braid.core.terminal import TurnView, Draft, Size
+from braid.core.state import State
 
 
 ### ~~~ TYPE DEFINTIONS ~~~ ###
