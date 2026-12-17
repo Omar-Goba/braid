@@ -1,7 +1,10 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
+
+### ~~~ LOCAL IMPORTS ~~~ ###
+from .events import ConversationEvent
+from braid.tools import ToolCall
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
@@ -13,35 +16,36 @@ class Model(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class Configuration:
+class GenerationConfig:
     model: Model = Model.LUNA
     temperature: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
-class AssetsPaths:
-    banner_path: Path
-    user_marker_path: Path
-    assistant_marker_path: Path
-    system_prompt_path: Path
-    throbber_path: Path = Path("./axl/throbber.json")
+class Usage:
+    input_tokens: int
+    output_tokens: int
 
 
 @dataclass(frozen=True, slots=True)
-class ConnectionSettings:
-    base_url: str
-    api_key: str
+class State:
+    config: GenerationConfig
+    events: tuple[ConversationEvent, ...]
+    usage: Usage | None = None
+    prev_state: State | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class Settings:
-    connection: ConnectionSettings
-    assets_paths: AssetsPaths
-    configuration: Configuration
+class Reply:
+    text: str
+    tools: list[ToolCall]
+    input_tokens: int
+    output_tokens: int
 
 
-if __name__ == "__main__":
-    ...
+### ~~~ FUNCTIONS ~~~ ###
+# None
+
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

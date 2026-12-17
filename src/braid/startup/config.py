@@ -1,0 +1,144 @@
+### ~~~ GLOBAL IMPORTS ~~~ ###
+from pathlib import Path
+import math
+
+### ~~~ LOCAL IMPORTS ~~~ ###
+from .model import AssetsPaths, ConnectionSettings, Settings
+from braid.conversation import GenerationConfig, Model
+from .errors import StartupError, StartupErrorKind
+from braid.fp import result, Result, Ok
+from . import errors
+
+### ~~~ STATE MANAGEMENT ~~~ ###
+ASSETS_PATHS_SPECIFICATIONS = {
+    "banner_path": ("BANNER_PATH", "./axl/banner.txt"),
+    "user_marker_path": ("USER_MARKER_PATH", "./axl/user-marker.txt"),
+    "assistant_marker_path": (
+        "ASSISTANT_MARKER_PATH",
+        "./axl/assistant-marker.txt",
+    ),
+    "system_prompt_path": ("SYSTEM_PROMPT_PATH", "./axl/system-prompt.md"),
+    "throbber_path": ("THROBBER_PATH", "./axl/throbber.json"),
+}
+
+
+### ~~~ FUNCTION DEFINITION ~~~ ###
+def parse_path(settings: dict, key: str, default: str) -> Result[Path, StartupError]:
+    """
+    Parses a path from the settings dictionary. If the key is not present, it uses the
+    default value. If the value is absent or blank, it returns an error.
+    Args:
+        settings (dict): A dictionary containing the settings.
+        key (str): The key to look for in the settings.
+        default (str): The default value to use if the key is not present.
+    Returns:
+        Result[Path, StartupError]: The parsed path or an invalid-settings error.
+    """
+    ### check if the key exists in the settings ###
+    if key not in settings:
+        return Ok(Path(default))
+
+    ### get the value from settings ###
+    value = settings[key]
+
+    ### check if the value is absent or is blank ###
+    if not isinstance(value, str) or not value.strip() or "\x00" in value:
+        return errors.create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message=f"Invalid path for {key}.",
+        )
+
+    ### return the Path object ###
+    return Ok(Path(value))
+
+
+def parse_assets_paths(settings: dict) -> Result[AssetsPaths, StartupError]:
+    """
+    Parses the asset paths from the settings dictionary and returns an AssetsPaths
+    object. It uses the ASSETS_PATHS_SPECIFICATIONS to determine the keys and default
+    values for each asset path. If a key is not present in the settings, it uses the
+    default value. If a value is absent or blank, it returns an error.
+    Args:
+        settings (dict): A dictionary containing the settings.
+    Returns:
+        Result[AssetsPaths, StartupError]: The parsed paths or an error.
+    """
+    ### define the specifications for the assets paths ###
+    paths: dict[str, Path] = {}
+    for key, (env_var, default_path) in ASSETS_PATHS_SPECIFICATIONS.items():
+        path_result = parse_path(settings, env_var, default_path)
+        if not result.is_ok(path_result):
+            return path_result
+        paths[key] = path_result.value
+
+    ### return the AssetsPaths object ###
+    return Ok(AssetsPaths(**paths))
+
+
+def parse_settings(
+    settings: dict,
+) -> Result[Settings, StartupError]:
+    """
+    Parses the settings dictionary and returns structured configuration objects. This
+    function just parses the settings and does not perform any I/O operations.
+    It does not check whether asset files exist. It does the following:
+    1. Validates the connection settings.
+    2. Validates the assets paths.
+    3. Validates the configuration.
+    Args:
+        settings (dict): A dictionary containing the settings to be parsed.
+    Returns:
+        Result[Settings, StartupError]: The parsed connection settings, asset paths,
+        and configuration.
+    """
+    ### 1. validate the connection settings ###
+    base_url = settings.get("LLM_BASE_URL")
+    if not isinstance(base_url, str) or not base_url.strip():
+        return errors.create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message="Missing LLM_BASE_URL in settings",
+        )
+    api_key = settings.get("LLM_API_KEY")
+    if not isinstance(api_key, str) or not api_key.strip():
+        return errors.create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message="Missing LLM_API_KEY in settings",
+        )
+    connection_settings = ConnectionSettings(base_url=base_url, api_key=api_key)
+
+    ### 2. validate the assets paths ###
+    assets_paths_result = parse_assets_paths(settings)
+    if not result.is_ok(assets_paths_result):
+        return assets_paths_result
+    assets_paths = assets_paths_result.value
+
+    ### 3. validate the configuration ###
+    model_name = settings.get("MODEL_NAME", "gpt-5.6-luna")
+    try:
+        model = Model(model_name)
+    except ValueError, TypeError:
+        return errors.create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message=f"Invalid MODEL_NAME: {model_name}",
+        )
+    try:
+        temperature = float(settings.get("TEMPERATURE", 0.0))
+    except ValueError, TypeError, OverflowError:
+        return errors.create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message="TEMPERATURE must be a finite number.",
+        )
+    if not math.isfinite(temperature):
+        return errors.create_startup_error(
+            kind=StartupErrorKind.INVALID_SETTINGS,
+            message="TEMPERATURE must be a finite number.",
+        )
+    configuration = GenerationConfig(model=model, temperature=temperature)
+
+    return Ok(
+        Settings(
+            connection=connection_settings,
+            assets_paths=assets_paths,
+            configuration=configuration,
+        )
+    )

@@ -1,39 +1,17 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from typing import Callable, Any, get_type_hints
-from dataclasses import dataclass
 from pydantic import TypeAdapter
-from datetime import datetime
 import inspect
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from ..core.errors import ToolError, ToolErrorKind, create_tool_error
-from ..core import ToolCall, ToolCallResult
-from ..core.result import Result, Ok, traverse
-from ..core.trampoline import Step, Done, Bounce, run
-from ..core import result
-
-
-### ~~~ TYPE DEFINITION ~~~ ###
-@dataclass(frozen=True, slots=True)
-class Tool:
-    name: str
-    func: Callable[..., Any]
-    declaration: dict[str, Any]
-
+from .errors import ToolError, ToolErrorKind
+from braid.fp import Result, Ok, result
+from .builtin import get_current_time
+from .model import Tool
+from . import errors
 
 ### ~~~ FUNCTIONS ~~~ ###
-def get_current_time() -> str:
-    """
-    Returns the current time as a string in the format "YYYY-MM-DD HH:MM:SS".
-    Args:
-        None
-    Returns:
-        str: The current time as a string.
-    """
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-
 def construct_declaration(
     func: Callable[..., Any],
 ) -> Result[dict[str, Any], ToolError]:
@@ -56,7 +34,7 @@ def construct_declaration(
     try:
         func_type_hints = get_type_hints(func)
     except TypeError as e:
-        return create_tool_error(
+        return errors.create_tool_error(
             kind=ToolErrorKind.INVALID_TOOL,
             message=f"Failed to get type hints for function '{func_name}': {e}",
         )
@@ -123,7 +101,7 @@ def get_tool_registry() -> Result[list[Tool], ToolError]:
     names = [func.__name__ for func in functions]
 
     ### get the tools ###
-    tools = traverse(functions, construct_declaration)
+    tools = result.traverse(functions, construct_declaration)
 
     ### map the tools cuz its the only monad we have from the inputs ###
     return result.map(
@@ -133,41 +111,6 @@ def get_tool_registry() -> Result[list[Tool], ToolError]:
             for name, func, tool in zip(names, functions, declarations)
         ],
     )
-
-
-def _find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolError]:
-    """
-    Finds a tool in the tool registry by its name using a trampoline-based recursive
-    approach. This function is designed to avoid stack overflow issues that can arise
-    from deep recursion by using a trampoline to manage the recursive calls.
-    Args:
-        tool_name (str): The name of the tool to find.
-        tools_registry (list[Tool]): The list of available tools.
-    Returns:
-        Result[Tool, ToolError]: A Result object containing either the found Tool
-            object or a ToolError object if the tool was not found.
-    """
-
-    def search(index: int) -> Step[Result[Tool, ToolError]]:
-        """"""
-        ### base case ###
-        if index >= len(tools_registry):
-            return Done(
-                create_tool_error(
-                    kind=ToolErrorKind.TOOL_NOT_FOUND,
-                    message=f"Tool '{tool_name}' not found in the registry.",
-                )
-            )
-
-        ### found the tool, return it wrapped in a Done ###
-        if tool_name == tools_registry[index].name:
-            return Done(Ok(tools_registry[index]))
-
-        ### the recurssive call ###
-        return Bounce(lambda: search(index + 1))
-
-    ### run the bouncer and return the result ###
-    return run(search(0))
 
 
 def find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolError]:
@@ -183,7 +126,7 @@ def find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolEr
     for tool in tools_registry:
         if tool.name == tool_name:
             return Ok(tool)
-    return create_tool_error(
+    return errors.create_tool_error(
         kind=ToolErrorKind.TOOL_NOT_FOUND,
         message=f"Tool '{tool_name}' not found in the registry.",
     )
@@ -199,71 +142,6 @@ def prepare_tools_for_llm(tools: list[Tool]) -> list[dict[str, Any]]:
     """
     return [tool.declaration for tool in tools]
 
-
-def _run_tool_call(tool: Tool, tool_call: ToolCall) -> Result[Any, ToolError]:
-    """
-    Executes a tool call by invoking the corresponding function with the provided
-    arguments. The function is called with the arguments extracted from the tool's
-    declaration. If the function call is successful, the result is returned as an Ok
-    result. If an error occurs during the function call, a ToolError is returned.
-    Args:
-        tool (Tool): The Tool object containing the function to call and its
-            declaration.
-        tool_call (ToolCall): The ToolCall object containing the arguments for the
-            function call.
-    Returns:
-        Result[Any, ToolError]: A Result object containing either the result of the
-            function call or a ToolError object if an error occurred.
-    Note:
-        This Function is INPURE
-    """
-    ### get the function and arguments from the tool and tool call ###
-    func = tool.func
-    args = tool_call.args
-
-    ### make the function call and handle any exceptions ###
-    try:
-        output = func(**args)
-        return Ok(output)
-    except Exception as e:
-        return create_tool_error(
-            kind=ToolErrorKind.TOOL_EXECUTION_FAILURE,
-            message=f"Tool '{tool.name}' execution failed with error: {e}",
-        )
-
-
-def run_tool_call_for_llm(tool: ToolCall, tools_registry: list[Tool]) -> ToolCallResult:
-    """
-    Executes a tool call for the LLM by finding the corresponding tool in the registry
-    and invoking the function with the provided arguments. The result of the tool
-    call is returned as a ToolCallResult object, which contains the call ID and the
-    result of the function call. If the tool is not found in the registry or if an
-    error occurs during the function call, a ToolError is returned in the result.
-    Args:
-        tool (ToolCall): The ToolCall object containing the name of the tool to call
-            and the arguments for the function call.
-        tools_registry (list[Tool]): The list of available tools in the registry.
-    Returns:
-        ToolCallResult: A ToolCallResult object containing the call ID and the result
-            of the function call, which is either an Ok result or a ToolError.
-    """
-    ### find the tool in the registry ###
-    tool_result = find_tool(tool.name, tools_registry)
-
-    ### if the tool was found, run the tool call ###
-    outcome = result.bind(
-        tool_result,
-        lambda found_tool: _run_tool_call(found_tool, tool),
-    )
-
-    return ToolCallResult(
-        call_id=tool.call_id,
-        result=outcome,
-    )
-
-
-if __name__ == "__main__":
-    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
