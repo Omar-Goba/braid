@@ -1,24 +1,18 @@
-## ~~~ GLOBAL IMPORTS ~~~ ###
-from threading import Thread
+### ~~~ GLOBAL IMPORTS ~~~ ###
 from openai import OpenAI
-from queue import Queue
-
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.core.errors import ChatError, ChatErrorKind, create_chat_error
-from braid.fp import result, trampoline, Result, Ok, Step, Done, Bounce
-from braid.tools import Tool, ToolCallResult, registry, execution
-from braid.conversation import State, Reply, ConversationEvent
-from braid.conversation import state as history, transitions
-from braid.llm import protocol, request
+from braid.conversation import State, Reply, transitions, state as history
+from braid.core.errors import ChatErrorKind, ChatError, create_chat_error
+from braid.fp import Result, Step, Done, result, trampoline, Ok, Bounce
+from braid.tools import Tool, ToolCallResult, execution
+from braid.llm import request
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 MAX_TOOL_ITER = 5
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-
-
 def process_reply(
     state: State,
     tools: list[Tool],
@@ -109,68 +103,6 @@ def run_turn(
         return Bounce(lambda: _turn(new_state, remaining - 1))
 
     return trampoline.run(_turn(pending_state, MAX_TOOL_ITER))
-
-
-def _run_request(
-    state: State,
-    tools: list[Tool],
-    client: OpenAI,
-    prompt: str,
-    responses: Queue[Result[State, ChatError]],
-) -> None:
-    """
-    Run the LLM request and send its result to the terminal owner.
-    Args:
-        state (State): The current state of the conversation.
-        tools (list[Tool]): The list of available tools for the LLM.
-        client (OpenAI): The client used to make the request.
-        prompt (str): The user's prompt.
-        responses (Queue): The queue receiving the request outcome.
-    Returns:
-        None
-    Effect:
-        Calls the LLM and sends an outcome through the queue.
-    """
-    try:
-        responses.put(run_turn(state, tools, client, prompt))
-    except BaseException as e:
-        responses.put(
-            create_chat_error(
-                kind=ChatErrorKind.UNEXPECTED_FAILURE,
-                message=f"Unexpected model request failure: {e}",
-            )
-        )
-
-
-def start_request(
-    state: State, tools: list[Tool], client: OpenAI, prompt: str
-) -> Result[Queue[Result[State, ChatError]], ChatError]:
-    """
-    Start an LLM request in the background.
-    Args:
-        state (State): The current state of the conversation.
-        tools (list[Tool]): The list of available tools for the LLM.
-        client (OpenAI): The client used to make the request.
-        prompt (str): The user's prompt.
-    Returns:
-        Result[Queue[Result[State, ChatError]], ChatError]: A queue for the request
-        result, or an error if the worker could not start.
-    Effect:
-        Starts a background thread that performs the request.
-    """
-    responses: Queue[Result[State, ChatError]] = Queue(maxsize=1)
-    try:
-        Thread(
-            target=_run_request,
-            args=(state, tools, client, prompt, responses),
-            daemon=True,
-        ).start()
-    except Exception as e:
-        return create_chat_error(
-            kind=ChatErrorKind.UNEXPECTED_FAILURE,
-            message=f"Unable to start model request: {e}",
-        )
-    return Ok(responses)
 
 
 if __name__ == "__main__":

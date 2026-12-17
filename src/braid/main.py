@@ -1,19 +1,21 @@
 ### GLOBAL IMPORTS ###
 from sys import stderr, stdout
 from functools import partial
+from openai import OpenAI
 from queue import Empty
 
 
 ### LOCAL IMPORTS ###
 from braid.conversation import State, Role, state as history
-from braid.effects import startup, terminal, llm
+from braid.effects import startup, terminal
 from braid.core.errors import TerminalError
 from braid.fp import result, Result, Ok
+from braid.agent import worker
 from braid.tools import Tool
 
 
 def main_loop(
-    state: State, tools: list[Tool], client: llm.OpenAI, assets: startup.Assets
+    state: State, tools: list[Tool], client: OpenAI, assets: startup.Assets
 ) -> Result[int, TerminalError]:
     """
     Main loop of the application.
@@ -23,7 +25,7 @@ def main_loop(
     4. Handle the result
     Args:
         state (State): The current state of the application.
-        client (llm.OpenAI): The OpenAI client for making LLM calls.
+        client (OpenAI): The OpenAI client for making LLM calls.
         assets (startup.Assets): The assets used in the terminal.
         tools (list[Tool]): The list of available tools for the LLM.
     Returns:
@@ -73,7 +75,7 @@ def main_loop(
             return drawn
 
         ### run the model call without letting the worker write to the terminal ###
-        request_result = llm.start_request(state, tools, client, user_input)
+        request_result = worker.start_request(state, tools, client, user_input)
         if not result.is_ok(request_result):
             status = f"Error: {request_result.error.message}"
             continue
