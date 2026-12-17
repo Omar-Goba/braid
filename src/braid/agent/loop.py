@@ -112,9 +112,6 @@ def run_turn(
 
     return trampoline.run(_turn(pending_state, MAX_TOOL_ITER))
 
-
-if __name__ == "__main__":
-    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

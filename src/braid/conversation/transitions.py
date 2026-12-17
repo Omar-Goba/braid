@@ -53,9 +53,6 @@ def complete_turn(state: State, reply: Reply) -> State:
         usage=usage,
     )
 
-
-if __name__ == "__main__":
-    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

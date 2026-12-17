@@ -110,9 +110,6 @@ def parse_throbber(text: str) -> Result[Throbber, StartupError]:
         )
     return Ok(Throbber(frames=tuple(frames), interval=interval))
 
-
-if __name__ == "__main__":
-    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

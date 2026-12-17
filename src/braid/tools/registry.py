@@ -5,14 +5,11 @@ import inspect
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.fp import Result, Ok, result, trampoline, Step, Done, Bounce
 from .errors import ToolError, ToolErrorKind
+from braid.fp import Result, Ok, result
 from .builtin import get_current_time
 from .model import Tool
 from . import errors
-
-### ~~~ TYPE DEFINITION ~~~ ###
-
 
 ### ~~~ FUNCTIONS ~~~ ###
 def construct_declaration(
@@ -116,41 +113,6 @@ def get_tool_registry() -> Result[list[Tool], ToolError]:
     )
 
 
-def _find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolError]:
-    """
-    Finds a tool in the tool registry by its name using a trampoline-based recursive
-    approach. This function is designed to avoid stack overflow issues that can arise
-    from deep recursion by using a trampoline to manage the recursive calls.
-    Args:
-        tool_name (str): The name of the tool to find.
-        tools_registry (list[Tool]): The list of available tools.
-    Returns:
-        Result[Tool, ToolError]: A Result object containing either the found Tool
-            object or a ToolError object if the tool was not found.
-    """
-
-    def search(index: int) -> Step[Result[Tool, ToolError]]:
-        """"""
-        ### base case ###
-        if index >= len(tools_registry):
-            return Done(
-                errors.create_tool_error(
-                    kind=ToolErrorKind.TOOL_NOT_FOUND,
-                    message=f"Tool '{tool_name}' not found in the registry.",
-                )
-            )
-
-        ### found the tool, return it wrapped in a Done ###
-        if tool_name == tools_registry[index].name:
-            return Done(Ok(tools_registry[index]))
-
-        ### the recurssive call ###
-        return Bounce(lambda: search(index + 1))
-
-    ### run the bouncer and return the result ###
-    return trampoline.run(search(0))
-
-
 def find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolError]:
     """
     Finds a tool in the tool registry by its name.
@@ -180,9 +142,6 @@ def prepare_tools_for_llm(tools: list[Tool]) -> list[dict[str, Any]]:
     """
     return [tool.declaration for tool in tools]
 
-
-if __name__ == "__main__":
-    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

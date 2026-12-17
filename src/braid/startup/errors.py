@@ -32,9 +32,6 @@ def create_startup_error(kind: StartupErrorKind, message: str) -> Err[StartupErr
     """
     return Err(StartupError(kind=kind, message=message))
 
-
-if __name__ == "__main__":
-    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

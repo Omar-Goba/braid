@@ -20,9 +20,6 @@ def get_current_time() -> str:
     """
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-
-if __name__ == "__main__":
-    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

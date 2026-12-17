@@ -4,7 +4,7 @@
 from . import errors, config, assets, bootstrap
 
 ### ~~~ TYPES ~~~ ###
-from .model import Assets, AssetsPaths, ConnectionSettings, Settings
+from .model import Assets, AssetsPaths, ConnectionSettings, Settings, Resources
 from .errors import StartupError, StartupErrorKind
 
 __all__ = [
@@ -16,6 +16,7 @@ __all__ = [
     "AssetsPaths",
     "ConnectionSettings",
     "Settings",
+    "Resources",
     "StartupError",
     "StartupErrorKind",
 ]

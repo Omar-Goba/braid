@@ -6,10 +6,10 @@ from braid.terminal import TurnView, Draft, Size
 from braid.conversation import State
 
 
-### ~~~ TYPE DEFINTIONS ~~~ ###
+### ~~~ TYPE DEFINITIONS ~~~ ###
 @dataclass(frozen=True, slots=True)
 class ActiveRequest:
-    """Identity and Model Context for one in-progress request.
+    """Identity and model context for one in-progress request.
 
     Attributes:
         request_id: Identifier unique within this session, used to match replies.
@@ -23,22 +23,17 @@ class ActiveRequest:
 
 @dataclass(frozen=True, slots=True)
 class Idle:
-    """Session phase in which a new turn may be submitted
-
-    Carries no payload because isno active request to identify. right??
-    """
-
-    pass
+    """Session phase in which a new turn may be submitted."""
 
 
 @dataclass(frozen=True, slots=True)
 class Busy:
-    """Session phase with on active request.
+    """Session phase with one active request.
 
-    Editing and scrolloing remain available, submitting a new turn is not allowed tho
+    Editing and scrolling remain available while submission is disabled.
 
     Attributes:
-        active: Identity and Model Context for the in-progress request.
+        active: Identity and model context for the in-progress request.
     """
 
     active: ActiveRequest
@@ -46,12 +41,7 @@ class Busy:
 
 @dataclass(frozen=True, slots=True)
 class Stopping:
-    """Session phase in which the session is being stopped.
-
-    Carries no payload because there is no active request to identify.
-    """
-
-    pass
+    """Session phase in which shutdown is in progress."""
 
 
 # Exactly one phase applies at a time; only Busy carries an active request.
@@ -60,14 +50,14 @@ type Phase = Idle | Busy | Stopping
 
 @dataclass(frozen=True, slots=True)
 class Session:
-    """An Immutable Authortative state owned by ONE SESSION COORDINATOR THREAD.
+    """Immutable state for a single session.
 
-    Pure transitions produce replacement values. Threads, queues, clients, and clocks
-    belong to the runtime rather this modal. alright SoC here my man
+    Pure transitions produce replacement values. The runtime owns threads,
+    queues, clients and clocks.
 
     Attributes:
-        session_id: Stable identifier used to route this session's work and views
-        Conversation: Commited model context up until the last successful turn.
+        session_id: Stable identifier used to route this session's work and views.
+        conversation: Committed model context through the last successful turn.
         turns: Submitted turns in display order, including pending and failed ones.
         phase: Current session phase, which determines what actions are allowed.
         next_request_id: The next request_id to assign to a new turn. Increments on each

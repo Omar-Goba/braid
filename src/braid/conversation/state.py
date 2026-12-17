@@ -5,15 +5,6 @@ from typing import Sequence, Iterator
 from .events import Message, Role, ConversationEvent
 from .model import State, Usage, GenerationConfig
 
-### ~~~ STATE MANAGEMENT ~~~ ###
-DEFAULT_SYSTEM_PROMPT_PATH = "./axl/system-prompt.md"
-DEFUALT_MODEL_NAME = "gpt-5.6-luna"
-DEFUALT_TEMPERATURE = 0.0
-
-### ~~~ TYPE DEFINITION ~~~ ###
-# None
-
-
 ### ~~~ FUNCTIONS ~~~ ###
 def init_state(
     config: GenerationConfig,
@@ -149,9 +140,6 @@ def get_conversation(state: State) -> list[Message]:
 
     return list_of_messages
 
-
-if __name__ == "__main__":
-    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

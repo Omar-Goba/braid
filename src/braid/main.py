@@ -1,22 +1,18 @@
 ### GLOBAL IMPORTS ###
 from sys import stderr, stdout
 from functools import partial
-from openai import OpenAI
 from queue import Empty
 
 
 ### LOCAL IMPORTS ###
 from braid.terminal import TerminalError, input as keyboard, output, screen
-from braid.conversation import State, Role, state as history
-from braid.startup import Assets, bootstrap as startup
+from braid.startup import Resources, bootstrap as startup
+from braid.conversation import Role, state as history
 from braid.fp import result, Result, Ok
 from braid.agent import worker
-from braid.tools import Tool
 
 
-def main_loop(
-    state: State, tools: list[Tool], client: OpenAI, assets: Assets
-) -> Result[int, TerminalError]:
+def main_loop(resources: Resources) -> Result[int, TerminalError]:
     """
     Main loop of the application.
     1. Read user input
@@ -24,14 +20,12 @@ def main_loop(
     3. Make the call to the LLM
     4. Handle the result
     Args:
-        state (State): The current state of the application.
-        client (OpenAI): The OpenAI client for making LLM calls.
-        assets (Assets): The assets used in the terminal.
-        tools (list[Tool]): The list of available tools for the LLM.
+        resources (Resources): Initial conversation and shared runtime resources.
     Returns:
         Result[int, TerminalError]: Exit code or a terminal error.
     """
-    terminal_assets = assets.terminal_assets
+    state = resources.state
+    terminal_assets = resources.assets.terminal_assets
     status = ""
     while True:
         ### 1. read an editable input without scrolling the conversation ###
@@ -75,7 +69,9 @@ def main_loop(
             return drawn
 
         ### run the model call without letting the worker write to the terminal ###
-        request_result = worker.start_request(state, tools, client, user_input)
+        request_result = worker.start_request(
+            state, resources.tools, resources.client, user_input
+        )
         if not result.is_ok(request_result):
             status = f"Error: {request_result.error.message}"
             continue
@@ -84,7 +80,7 @@ def main_loop(
         ### animate until the model returns ###
         while True:
             try:
-                response = responses.get(timeout=throbber.interval / 1000)
+                outcome = responses.get(timeout=throbber.interval / 1000)
                 break
             except Empty:
                 frame_index = (frame_index + 1) % len(throbber.frames)
@@ -100,8 +96,6 @@ def main_loop(
                 if not result.is_ok(drawn):
                     return drawn
 
-        outcome = response
-
         ### 4. handle the result ###
         if not result.is_ok(outcome):
             error = outcome.error
@@ -114,14 +108,14 @@ def main_loop(
 
 
 def main() -> int:
-    """"""
+    """Run the interactive CLI and return its exit code."""
     ### 1. bootstrap the application ###
     startup_results = startup.bootstrap()
     if not result.is_ok(startup_results):
         error = startup_results.error
         print(f"Startup failed: {error.message}", file=stderr)
         return 1
-    state, client, assets, tools = startup_results.value
+    resources = startup_results.value
 
     ### 2. check for interactive terminal ###
     if not stdout.isatty():
@@ -136,7 +130,7 @@ def main() -> int:
 
     ### 4. run the main loop!! ###
     try:
-        loop_result = main_loop(state, tools, client, assets)
+        loop_result = main_loop(resources)
     except KeyboardInterrupt:
         loop_result = Ok(0)
     finally:
@@ -154,7 +148,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

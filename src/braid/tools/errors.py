@@ -31,9 +31,6 @@ def create_tool_error(kind: ToolErrorKind, message: str) -> Err[ToolError]:
     """
     return Err(ToolError(kind=kind, message=message))
 
-
-if __name__ == "__main__":
-    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

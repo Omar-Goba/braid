@@ -4,10 +4,10 @@ from openai import OpenAI
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .model import Assets, ConnectionSettings, Settings
-from braid.conversation import State, state as history
+from .model import Assets, ConnectionSettings, Settings, Resources
 from .errors import StartupError, StartupErrorKind
 from braid.tools import Tool, ToolError, registry
+from braid.conversation import state as history
 from braid.fp import result, Result, Ok
 from . import assets, config, errors
 
@@ -58,14 +58,13 @@ def create_client(
         )
 
 
-def bootstrap() -> Result[tuple[State, OpenAI, Assets, list[Tool]], StartupError]:
+def bootstrap() -> Result[Resources, StartupError]:
     """
     Loads settings and assets, creates the client and initializes the conversation
     and tool registry.
 
     Returns:
-        The initial state, client, assets and registered tools in an Ok, or the
-        first startup failure in an Err.
+        The assembled resources in an Ok, or the first startup failure in an Err.
     """
     ### 1. Read settings ###
     raw_settings_result = read_settings()
@@ -103,4 +102,11 @@ def bootstrap() -> Result[tuple[State, OpenAI, Assets, list[Tool]], StartupError
         )
     tool_registry: list[Tool] = tool_registry_result.value
 
-    return Ok((state, client, loaded_assets, tool_registry))
+    return Ok(
+        Resources(
+            state=state,
+            client=client,
+            assets=loaded_assets,
+            tools=tool_registry,
+        )
+    )

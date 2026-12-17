@@ -1,10 +1,12 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
+from openai import OpenAI
 from pathlib import Path
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.conversation import GenerationConfig
+from braid.conversation import GenerationConfig, State
 from braid.terminal import TerminalAssets
+from braid.tools import Tool
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
@@ -36,11 +38,22 @@ class Assets:
     terminal_assets: TerminalAssets
 
 
-### ~~~ FUNCTIONS ~~~ ###
-# None
+@dataclass(frozen=True, slots=True)
+class Resources:
+    """Resources assembled once when the CLI starts.
 
-if __name__ == "__main__":
-    ...
+    Attributes:
+        state: Initial conversation with the system prompt.
+        client: Configured model client shared across turns.
+        assets: Loaded system prompt and terminal presentation assets.
+        tools: Registered tools available to the agent.
+    """
+
+    state: State
+    client: OpenAI
+    assets: Assets
+    tools: list[Tool]
+
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

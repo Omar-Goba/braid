@@ -80,9 +80,6 @@ def request_reply(
     ### interpret the response and return the result ###
     return protocol.interpret_response(response_object)
 
-
-if __name__ == "__main__":
-    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

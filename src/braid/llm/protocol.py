@@ -164,9 +164,6 @@ def serialise_event(event: ConversationEvent) -> Result[dict, LLMError]:
                 message=f"Unknown event type: {event}",
             )
 
-
-if __name__ == "__main__":
-    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
