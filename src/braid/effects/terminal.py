@@ -14,11 +14,9 @@ import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.core.errors import TerminalError, TerminalErrorKind, create_terminal_error
-from braid.core.state import State, get_conversation
+from braid.conversation import State, Role, Message, state
 from braid.core.terminal import TerminalAssets
-from braid.core.events import Role, Message
 from braid.fp import result, Result, Ok
-from braid.core import state
 
 ### ~~~ TYPE DEFINITIONS ~~~ ###
 TerminalSize = tuple[int, int]
@@ -291,7 +289,7 @@ def build_buffer(
     )
 
     ### get the full conversation from the state ###
-    conversation: list[Message] = get_conversation(cur_state)
+    conversation: list[Message] = state.get_conversation(cur_state)
 
     ### wrap the banner and conversation into terminal rows ###
     content_buffer: list[str] = _wrap_text(banner, width) if banner else []
@@ -643,6 +641,7 @@ def read_input(
 
 if __name__ == "__main__":
     from .assets import load_assets, parse_assets_paths
+    from braid.core.config import Configuration
 
     size_result = get_terminal_size()
     if not result.is_ok(size_result):
@@ -652,7 +651,7 @@ if __name__ == "__main__":
         state.append_message(
             state.append_message(
                 state.append_message(
-                    state.init_state(state.Configuration(), ""),
+                    state.init_state(Configuration(), ""),
                     "hello",
                     Role.USER,
                 ),

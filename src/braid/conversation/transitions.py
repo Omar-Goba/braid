@@ -1,22 +1,13 @@
-### GLOBAL IMPORTS ###
-from dataclasses import dataclass
-
-### LOCAL IMPORTS ###
-from .state import State, Usage, append_message, append_new_state
-from .events import Role, Message
-from braid.tools import ToolCall
-
-### STATE MANAGEMENT ###
+### ~~~ GLOBAL IMPORTS ~~~ ###
 # None
 
+### ~~~ LOCAL IMPORTS ~~~ ###
+from .model import State, Reply, Usage
+from .events import Role, Message
+from . import state as history
 
-### ~~~ TYPES DEFINITION ~~~ ###
-@dataclass(frozen=True, slots=True)
-class Reply:
-    text: str
-    tools: list[ToolCall]
-    input_tokens: int
-    output_tokens: int
+### ~~~ TYPE DEFINITION ~~~ ###
+# None
 
 
 ### ~~~ FUNCTIONS ~~~ ###
@@ -29,7 +20,7 @@ def prepare_turn(state: State, prompt: str) -> State:
     Returns:
         new_state (State): The updated state with the new user prompt.
     """
-    new_state = append_message(
+    new_state = history.append_message(
         content=prompt,
         role=Role.USER,
         state=state,
@@ -56,7 +47,7 @@ def complete_turn(state: State, reply: Reply) -> State:
     message_event = (
         (Message(role=Role.ASSISTANT, content=reply.text),) if reply.text else ()
     )
-    return append_new_state(
+    return history.append_new_state(
         state=state,
         events=message_event + tuple(reply.tools),
         usage=usage,

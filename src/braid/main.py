@@ -5,11 +5,10 @@ from queue import Empty
 
 
 ### LOCAL IMPORTS ###
-from braid.core.state import State, append_message
+from braid.conversation import State, Role, state as history
 from braid.effects import startup, terminal, llm
 from braid.core.errors import TerminalError
 from braid.fp import result, Result, Ok
-from braid.core.events import Role
 from braid.tools import Tool
 
 
@@ -58,7 +57,7 @@ def main_loop(
             continue
 
         ### 3. clear the input and show the pending message ###
-        display_state = append_message(state, user_input, Role.USER)
+        display_state = history.append_message(state, user_input, Role.USER)
         throbber = terminal_assets.throbber
         frame_index = 0
         status = throbber.frames[frame_index]

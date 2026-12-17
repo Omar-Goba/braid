@@ -9,11 +9,10 @@ from braid.core import (
     errors,
     StartupError,
     StartupErrorKind,
-    ToolError,
     Configuration,
     Model,
 )
-from braid.core.state import State, init_state
+from braid.conversation import State, state as history
 from braid.core.config import (
     ConnectionSettings,
     Settings,
@@ -23,8 +22,8 @@ from .assets import (
     parse_assets_paths,
     load_assets,
 )
+from braid.tools import Tool, ToolError, registry
 from braid.fp import result, Result, Ok
-from braid.tools import Tool, registry
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
@@ -181,7 +180,7 @@ def bootstrap() -> Result[tuple[State, OpenAI, Assets, list[Tool]], StartupError
     ### 5. initialize the state ###
     state_result: Result[State, StartupError] = (
         Ok(  # Never fails, as it just a constructor
-            init_state(settings.configuration, assets.system_prompt)
+            history.init_state(settings.configuration, assets.system_prompt)
         )
     )
     state: State = state_result.value

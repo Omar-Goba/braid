@@ -46,12 +46,6 @@ class TerminalError:
     message: str
 
 
-@dataclass(frozen=True, slots=True)
-class ToolError:
-    kind: ToolErrorKind
-    message: str
-
-
 ### ~~~ FUNCTION DEFINITION ~~~ ###
 def create_chat_error(kind: ChatErrorKind, message: str) -> Err[ChatError]:
     """
@@ -87,18 +81,6 @@ def create_terminal_error(kind: TerminalErrorKind, message: str) -> Err[Terminal
         Err[TerminalError]: An Err result containing the TerminalError object.
     """
     return Err(TerminalError(kind=kind, message=message))
-
-
-def create_tool_error(kind: ToolErrorKind, message: str) -> Err[ToolError]:
-    """
-    Creates a ToolError object and wraps it in an Err result.
-    Args:
-        kind (ToolErrorKind): The kind of tool error that occurred.
-        message (str): A descriptive message about the error.
-    Returns:
-        Err[ToolError]: An Err result containing the ToolError object.
-    """
-    return Err(ToolError(kind=kind, message=message))
 
 
 if __name__ == "__main__":

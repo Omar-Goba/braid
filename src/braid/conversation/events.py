@@ -6,7 +6,7 @@ from enum import StrEnum
 from braid.tools import ToolCall, ToolCallResult
 
 
-### ~~~ TYPES DEFINITION ~~~ ###
+### ~~~ TYPE DEFINITION ~~~ ###
 class Role(StrEnum):
     SYSTEM = "system"
     USER = "user"
@@ -21,6 +21,9 @@ class Message:
 
 ### define the sum type for conversation events ###
 type ConversationEvent = Message | ToolCall | ToolCallResult
+
+### ~~~ FUNCTIONS ~~~ ###
+# None
 
 if __name__ == "__main__":
     ...

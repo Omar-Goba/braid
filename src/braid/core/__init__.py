@@ -8,8 +8,6 @@ from .errors import (
     StartupErrorKind,
     TerminalError,
     TerminalErrorKind,
-    ToolError,
-    ToolErrorKind,
 )
 
 __all__ = [
@@ -21,6 +19,4 @@ __all__ = [
     "StartupErrorKind",
     "TerminalError",
     "TerminalErrorKind",
-    "ToolError",
-    "ToolErrorKind",
 ]

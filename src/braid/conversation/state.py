@@ -1,30 +1,18 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from typing import Sequence, Iterator
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .config import Configuration
-from .events import Role, Message, ConversationEvent
+from .events import Message, Role, ConversationEvent
+from braid.core.config import Configuration
+from .model import State, Usage
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 DEFAULT_SYSTEM_PROMPT_PATH = "./axl/system-prompt.md"
 DEFUALT_MODEL_NAME = "gpt-5.6-luna"
 DEFUALT_TEMPERATURE = 0.0
 
-
-### ~~~ TYPES DEFINITION ~~~ ###
-@dataclass(frozen=True, slots=True)
-class Usage:
-    input_tokens: int
-    output_tokens: int
-
-
-@dataclass(frozen=True, slots=True)
-class State:
-    config: Configuration
-    events: tuple[ConversationEvent, ...]
-    usage: Usage | None = None
-    prev_state: State | None = None
+### ~~~ TYPE DEFINITION ~~~ ###
+# None
 
 
 ### ~~~ FUNCTIONS ~~~ ###

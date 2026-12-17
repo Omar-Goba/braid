@@ -2,10 +2,10 @@
 from typing import Any
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.core.errors import ToolError, ToolErrorKind, create_tool_error
 from .model import Tool, ToolCall, ToolCallResult
+from .errors import ToolError, ToolErrorKind
 from braid.fp import Result, Ok, result
-from . import registry
+from . import errors, registry
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
@@ -39,7 +39,7 @@ def _run_tool_call(tool: Tool, tool_call: ToolCall) -> Result[Any, ToolError]:
         output = func(**args)
         return Ok(output)
     except Exception as e:
-        return create_tool_error(
+        return errors.create_tool_error(
             kind=ToolErrorKind.TOOL_EXECUTION_FAILURE,
             message=f"Tool '{tool.name}' execution failed with error: {e}",
         )

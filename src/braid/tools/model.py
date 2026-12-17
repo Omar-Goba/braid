@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.core.errors import ToolError
+from .errors import ToolError
 from braid.fp import Result
 
 

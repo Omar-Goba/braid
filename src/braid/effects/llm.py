@@ -10,9 +10,8 @@ import json
 from braid.fp import result, trampoline, Result, Ok, Err, Step, Done, Bounce
 from braid.tools import Tool, ToolCall, ToolCallResult, registry, execution
 from braid.core.errors import ChatError, ChatErrorKind, create_chat_error
-from braid.core.state import State, get_events, append_new_state
-from braid.core.turn import Reply, prepare_turn, complete_turn
-from braid.core.events import Message, ConversationEvent
+from braid.conversation import State, Reply, Message, ConversationEvent
+from braid.conversation import state as history, transitions
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 MAX_TOOL_ITER = 5
@@ -187,7 +186,7 @@ def request_reply(
         > this is subject to change when we do tool calls
     """
     ### transform the states to a flat list of events ###
-    conversation: list[ConversationEvent] = get_events(state)
+    conversation: list[ConversationEvent] = history.get_events(state)
 
     ### traverse the conversation and serialise each event ###
     serialised_conversation_result: Result[list[dict], ChatError] = result.traverse(
@@ -233,7 +232,7 @@ def process_reply(
         State: The updated state of the conversation after processing the reply.
     """
     ### 1. complete the turn (pure) ###
-    new_state = complete_turn(state, reply)
+    new_state = transitions.complete_turn(state, reply)
 
     ### 2. handle tool calls (impure) ###
     tool_call_responses: list[ToolCallResult] = [
@@ -241,7 +240,7 @@ def process_reply(
     ]
 
     ### 3. append the new state to the conversation (pure) ###
-    new_state = append_new_state(
+    new_state = history.append_new_state(
         state=new_state,
         events=tool_call_responses,
     )
@@ -267,7 +266,7 @@ def run_turn(
         tool iterations. TODO: this needs to be migrated to the config.
     """
     ### 1. Prepare the turn (pure) ###
-    pending_state: State = prepare_turn(state, prompt)
+    pending_state: State = transitions.prepare_turn(state, prompt)
 
     def _turn(current_state: State, remaining: int) -> Step[Result[State, ChatError]]:
         """

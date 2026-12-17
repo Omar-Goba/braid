@@ -5,10 +5,11 @@ import inspect
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.core.errors import ToolError, ToolErrorKind, create_tool_error
 from braid.fp import Result, Ok, result, trampoline, Step, Done, Bounce
+from .errors import ToolError, ToolErrorKind
 from .builtin import get_current_time
 from .model import Tool
+from . import errors
 
 ### ~~~ TYPE DEFINITION ~~~ ###
 
@@ -36,7 +37,7 @@ def construct_declaration(
     try:
         func_type_hints = get_type_hints(func)
     except TypeError as e:
-        return create_tool_error(
+        return errors.create_tool_error(
             kind=ToolErrorKind.INVALID_TOOL,
             message=f"Failed to get type hints for function '{func_name}': {e}",
         )
@@ -133,7 +134,7 @@ def _find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolE
         ### base case ###
         if index >= len(tools_registry):
             return Done(
-                create_tool_error(
+                errors.create_tool_error(
                     kind=ToolErrorKind.TOOL_NOT_FOUND,
                     message=f"Tool '{tool_name}' not found in the registry.",
                 )
@@ -163,7 +164,7 @@ def find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolEr
     for tool in tools_registry:
         if tool.name == tool_name:
             return Ok(tool)
-    return create_tool_error(
+    return errors.create_tool_error(
         kind=ToolErrorKind.TOOL_NOT_FOUND,
         message=f"Tool '{tool_name}' not found in the registry.",
     )
