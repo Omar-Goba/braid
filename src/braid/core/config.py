@@ -9,6 +9,7 @@ class Model(StrEnum):
     SOL = "gpt-5.6-sol"
     TERRA = "gpt-5.6-terra"
     LUNA = "gpt-5.6-luna"
+    OSS = "gpt-oss:20b"
 
 
 @dataclass(frozen=True, slots=True)
