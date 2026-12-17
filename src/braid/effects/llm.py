@@ -1,217 +1,22 @@
 ## ~~~ GLOBAL IMPORTS ~~~ ###
-from openai.types.responses import Response, ResponseOutputItem
 from threading import Thread
 from openai import OpenAI
 from queue import Queue
-import json
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.fp import result, trampoline, Result, Ok, Err, Step, Done, Bounce
-from braid.tools import Tool, ToolCall, ToolCallResult, registry, execution
 from braid.core.errors import ChatError, ChatErrorKind, create_chat_error
-from braid.conversation import State, Reply, Message, ConversationEvent
+from braid.fp import result, trampoline, Result, Ok, Step, Done, Bounce
+from braid.tools import Tool, ToolCallResult, registry, execution
+from braid.conversation import State, Reply, ConversationEvent
 from braid.conversation import state as history, transitions
+from braid.llm import protocol, request
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 MAX_TOOL_ITER = 5
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def interpret_response(response: Response) -> Result[Reply, ChatError]:
-    """
-    Interprets the response from the LLM and returns a Result object containing either
-    a Reply object or a ChatError object.
-    Args:
-        response (Response): The response object from the LLM.
-    Returns:
-        Result[Reply, ChatError]: A Result object containing either a Reply object or
-            a ChatError object.
-    """
-    ### extract all that we need ###
-    try:
-        """
-        1. get the response output list
-        2. get the actual text if any ofc
-        3. get the usage and status
-        4. go thro the outputs and get the calls if any ofc
-        """
-        ## get the response output list ##
-        response_output: list[ResponseOutputItem] = response.output
-
-        ## get the actual text if any ofc ##
-        output_text: str = response.output_text.strip()
-
-        ## get the usage and status ##
-        usage = response.usage
-        status = response.status
-
-        ## go thro the outputs and get the calls if any ofc ##
-        tools: list[ToolCall] = [
-            ToolCall(
-                call_id=output.call_id,
-                name=output.name,
-                args=json.loads(output.arguments) if output.arguments else {},
-            )
-            for output in response_output
-            if output.type == "function_call"
-        ]
-    except (AttributeError, TypeError, ValueError) as e:
-        return create_chat_error(
-            kind=ChatErrorKind.INVALID_RESPONSE,
-            message=f"Invalid response from the model: {e}",
-        )
-
-    ### validate the status first ###
-    if status != "completed":
-        return create_chat_error(
-            kind=ChatErrorKind.INVALID_RESPONSE,
-            message=f"LLM call failed with status: {status}. Response object: {response}",
-        )
-    if (
-        usage is None
-        or not hasattr(usage, "input_tokens")
-        or not hasattr(usage, "output_tokens")
-    ):
-        return create_chat_error(
-            kind=ChatErrorKind.INVALID_RESPONSE,
-            message="Usage object is None. Cannot extract token counts.",
-        )
-    if tools == [] and output_text == "":
-        return create_chat_error(
-            kind=ChatErrorKind.INVALID_RESPONSE,
-            message="No output text or tool calls found in the response.",
-        )
-
-    ### construct the reply object ###
-    reply = Reply(
-        text=output_text,
-        tools=tools,
-        input_tokens=usage.input_tokens,
-        output_tokens=usage.output_tokens,
-    )
-
-    ### construct the result object ###
-    return Ok(reply)
-
-
-def serialise_event(event: ConversationEvent) -> Result[dict, ChatError]:
-    """
-    Serialises a ConversationEvent into a dictionary suitable for sending to the LLM.
-    Args:
-        event (ConversationEvent): The event to serialise.
-    Returns:
-        Result[dict, ChatError]: A Result object containing either a dictionary
-            representation of the event or a ChatError object.
-    """
-    ### serialise the event using structural pattern matching ###
-    match event:
-        ## 1. serialise a message event ##
-        case Message(role=role, content=content):
-            return Ok({"role": role.value, "content": content})
-        ## 2. serialise a tool call event ##
-        case ToolCall(call_id=call_id, name=name, args=args):
-            try:
-                return Ok(
-                    {
-                        "type": "function_call",
-                        "call_id": call_id,
-                        "name": name,
-                        "arguments": json.dumps(args),
-                    }
-                )
-            except (TypeError, ValueError) as e:
-                return create_chat_error(
-                    kind=ChatErrorKind.INVALID_RESPONSE,
-                    message=f"Failed to serialise tool call arguments: {e}",
-                )
-        ## 3. serialise a tool call result event with a string result ##
-        case ToolCallResult(call_id=call_id, result=Ok(result)) if isinstance(
-            result, str
-        ):
-            return Ok(
-                {
-                    "type": "function_call_output",
-                    "call_id": call_id,
-                    "output": result,
-                }
-            )
-        ## 4. serialise a tool call result event with a non-string result ##
-        case ToolCallResult(call_id=call_id, result=Ok(result)):
-            try:
-                return Ok(
-                    {
-                        "type": "function_call_output",
-                        "call_id": call_id,
-                        "output": json.dumps(result),
-                    }
-                )
-            except (TypeError, ValueError) as e:
-                return create_chat_error(
-                    kind=ChatErrorKind.INVALID_RESPONSE,
-                    message=f"Failed to serialise tool call result: {e}",
-                )
-        ## 5. serialise a tool call result event with an error ##
-        case ToolCallResult(call_id=call_id, result=Err(error)):
-            return Ok(
-                {
-                    "type": "function_call_output",
-                    "call_id": call_id,
-                    "output": f"Error({error.kind.value}): {error.message}",
-                }
-            )
-        ## 6. handle unknown event types ##
-        case _:
-            return create_chat_error(
-                kind=ChatErrorKind.INVALID_RESPONSE,
-                message=f"Unknown event type: {event}",
-            )
-
-
-def request_reply(
-    state: State, tools: list[Tool], client: OpenAI
-) -> Result[Reply, ChatError]:
-    """
-    Requests a reply from the LLM based on the current state of the conversation.
-    Args:
-        state (State): The current state of the conversation.
-        tools (list[Tool]): The list of available tools for the LLM.
-        client (OpenAI): The OpenAI client used to make the request.
-    Returns:
-        Result[Reply, ChatError]: A Result object containing either a Reply object or
-            a ChatError object.
-    Assumption:
-        the incoming state must have the appended user state thus we require the
-        function `prepare_turn` to have been called before this stage.
-        > this is subject to change when we do tool calls
-    """
-    ### transform the states to a flat list of events ###
-    conversation: list[ConversationEvent] = history.get_events(state)
-
-    ### traverse the conversation and serialise each event ###
-    serialised_conversation_result: Result[list[dict], ChatError] = result.traverse(
-        conversation, serialise_event
-    )
-
-    ### early return if serialisation failed ###
-    if not result.is_ok(serialised_conversation_result):
-        return serialised_conversation_result
-
-    ### make the call ###
-    try:
-        response_object = client.responses.create(
-            model=state.config.model,
-            input=serialised_conversation_result.value,  # type: ignore
-            tools=registry.prepare_tools_for_llm(tools),  # type: ignore
-        )
-    except Exception as e:
-        return create_chat_error(
-            kind=ChatErrorKind.API_REJECTION,
-            message=f"LLM call failed with error: {e}",
-        )
-
-    ### interpret the response and return the result ###
-    return interpret_response(response_object)
 
 
 def process_reply(
@@ -286,7 +91,7 @@ def run_turn(
                 )
             )
         ### 2.1. make the request to the LLM (impure) ###
-        reply_result = request_reply(current_state, tools, client)
+        reply_result = request.request_reply(current_state, tools, client)
 
         ### 2.2. base case check [error on reply] (pure) ###
         if not result.is_ok(reply_result):
