@@ -10,6 +10,7 @@ import inspect
 from ..core.errors import ToolError, ToolErrorKind, create_tool_error
 from ..core import ToolCall, ToolCallResult
 from ..core.result import Result, Ok, traverse
+from ..core.trampoline import Step, Done, Bounce, run
 from ..core import result
 
 
@@ -132,6 +133,41 @@ def get_tool_registry() -> Result[list[Tool], ToolError]:
             for name, func, tool in zip(names, functions, declarations)
         ],
     )
+
+
+def _find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolError]:
+    """
+    Finds a tool in the tool registry by its name using a trampoline-based recursive
+    approach. This function is designed to avoid stack overflow issues that can arise
+    from deep recursion by using a trampoline to manage the recursive calls.
+    Args:
+        tool_name (str): The name of the tool to find.
+        tools_registry (list[Tool]): The list of available tools.
+    Returns:
+        Result[Tool, ToolError]: A Result object containing either the found Tool
+            object or a ToolError object if the tool was not found.
+    """
+
+    def search(index: int) -> Step[Result[Tool, ToolError]]:
+        """"""
+        ### base case ###
+        if index >= len(tools_registry):
+            return Done(
+                create_tool_error(
+                    kind=ToolErrorKind.TOOL_NOT_FOUND,
+                    message=f"Tool '{tool_name}' not found in the registry.",
+                )
+            )
+
+        ### found the tool, return it wrapped in a Done ###
+        if tool_name == tools_registry[index].name:
+            return Done(Ok(tools_registry[index]))
+
+        ### the recurssive call ###
+        return Bounce(lambda: search(index + 1))
+
+    ### run the bouncer and return the result ###
+    return run(search(0))
 
 
 def find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolError]:
