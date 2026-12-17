@@ -25,7 +25,10 @@ from ..core.turn import prepare_turn, complete_turn
 from ..core.errors import create_chat_error
 from ..core.state import get_events, append_new_state
 from ..core.result import traverse, is_ok
-from ..core import result
+from ..core.trampoline import Step, Done, Bounce, run
+
+### ~~~ STATE MANAGEMENT ~~~ ###
+MAX_TOOL_ITER = 5
 
 
 ### ~~~ FUNCTIONS ~~~ ###
@@ -234,6 +237,8 @@ def process_reply(
 ) -> State:
     """
     Processes the reply from the LLM and updates the conversation state accordingly.
+    This function if completed creates two new states, one for the LLM response and one
+    for the tool call results.
     Args:
         state (State): The current state of the conversation.
         tools (list[Tool]): The list of available tools for the LLM.
@@ -259,7 +264,7 @@ def process_reply(
     return new_state
 
 
-def call_llm(
+def run_turn(
     state: State, tools: list[Tool], client: OpenAI, prompt: str
 ) -> Result[State, ChatError]:
     """
@@ -272,20 +277,49 @@ def call_llm(
     Returns:
         Result[State, ChatError]: A Result object containing either a new State object
             or a ChatError object.
+    Note:
+        This function depends on a global constant MAX_TOOL_ITER to limit the number of
+        tool iterations. TODO: this needs to be migrated to the config.
     """
     ### 1. Prepare the turn (pure) ###
-    pending_state = prepare_turn(state, prompt)
+    pending_state: State = prepare_turn(state, prompt)
 
-    ### 2. Request a reply (impure) ###
-    reply_result: Result[Reply, ChatError] = request_reply(pending_state, tools, client)
+    def _turn(current_state: State, remaining: int) -> Step[Result[State, ChatError]]:
+        """
+        Recursive function to handle the turn-taking process with the LLM.
+        Args:
+            current_state (State): The current state of the conversation.
+        Returns:
+            Step[Result[State, ChatError]]: A Step object containing either a new State
+                object or a ChatError object.
+        """
+        ### 2.0. base case check [max tool iterations] (pure) ###
+        if remaining <= 0:
+            return Done(
+                create_chat_error(
+                    kind=ChatErrorKind.MAX_TOOL_ITERATIONS,
+                    message=f"Maximum tool iterations ({MAX_TOOL_ITER}) reached.",
+                )
+            )
+        ### 2.1. make the request to the LLM (impure) ###
+        reply_result = request_reply(current_state, tools, client)
 
-    ### 3. process the reply (impure) ###
-    new_state_result = result.map(
-        reply_result,
-        lambda r: process_reply(pending_state, tools, r),
-    )
+        ### 2.2. base case check [error on reply] (pure) ###
+        if not is_ok(reply_result):
+            return Done(reply_result)
+        reply = reply_result.value
 
-    return new_state_result
+        ### 2.3. process the reply (impure) ###
+        new_state = process_reply(current_state, tools, reply)
+
+        ### 2.4. base case check [no tool calls] (pure) ###
+        if len(reply.tools) == 0:
+            return Done(Ok(new_state))
+
+        ### 2.5. recursive case (pure) ###
+        return Bounce(lambda: _turn(new_state, remaining - 1))
+
+    return run(_turn(pending_state, MAX_TOOL_ITER))
 
 
 def _run_request(
@@ -309,7 +343,7 @@ def _run_request(
         Calls the LLM and sends an outcome through the queue.
     """
     try:
-        responses.put(call_llm(state, tools, client, prompt))
+        responses.put(run_turn(state, tools, client, prompt))
     except BaseException as e:
         responses.put(
             create_chat_error(

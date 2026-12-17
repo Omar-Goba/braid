@@ -13,6 +13,7 @@ class ChatErrorKind(Enum):
     API_REJECTION = "api_rejection"
     INVALID_RESPONSE = "invalid_response"
     UNEXPECTED_FAILURE = "unexpected_failure"
+    MAX_TOOL_ITERATIONS = "max_tool_iterations"
 
 
 class StartupErrorKind(Enum):
