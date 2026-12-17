@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.core.terminal import TurnView, Draft, Size
+from braid.terminal import TurnView, Draft, Size
 from braid.conversation import State
 
 

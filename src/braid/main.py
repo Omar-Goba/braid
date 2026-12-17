@@ -6,10 +6,10 @@ from queue import Empty
 
 
 ### LOCAL IMPORTS ###
+from braid.terminal import TerminalError, input as keyboard, output, screen
 from braid.conversation import State, Role, state as history
-from braid.effects import startup, terminal
-from braid.core.errors import TerminalError
 from braid.fp import result, Result, Ok
+from braid.effects import startup
 from braid.agent import worker
 from braid.tools import Tool
 
@@ -36,12 +36,12 @@ def main_loop(
     while True:
         ### 1. read an editable input without scrolling the conversation ###
         redraw = partial(
-            terminal.render_frame,
+            output.render_frame,
             terminal_assets=terminal_assets,
             cur_state=state,
             status=status,
         )
-        input_result = terminal.read_input(redraw)
+        input_result = keyboard.read_input(redraw)
         if not result.is_ok(input_result):
             return input_result
         user_input = input_result.value
@@ -63,7 +63,7 @@ def main_loop(
         throbber = terminal_assets.throbber
         frame_index = 0
         status = throbber.frames[frame_index]
-        drawn = terminal.render_frame(
+        drawn = output.render_frame(
             "",
             0,
             0,
@@ -89,7 +89,7 @@ def main_loop(
             except Empty:
                 frame_index = (frame_index + 1) % len(throbber.frames)
                 status = throbber.frames[frame_index]
-                drawn = terminal.render_frame(
+                drawn = output.render_frame(
                     "",
                     0,
                     0,
@@ -129,7 +129,7 @@ def main() -> int:
         return 1
 
     ### 3. switch to alternate screen ###
-    screen_result = terminal.use_alternate_screen()
+    screen_result = screen.use_alternate_screen()
     if not result.is_ok(screen_result):
         print(f"Terminal failed: {screen_result.error.message}", file=stderr)
         return 1
@@ -140,7 +140,7 @@ def main() -> int:
     except KeyboardInterrupt:
         loop_result = Ok(0)
     finally:
-        restore_result = terminal.restore_normal_screen()
+        restore_result = screen.restore_normal_screen()
 
     ### 5. handle the result ###
     if not result.is_ok(restore_result):

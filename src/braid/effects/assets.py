@@ -5,7 +5,7 @@ import json
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.core import StartupErrorKind, StartupError, errors
-from braid.core.terminal import Throbber, TerminalAssets
+from braid.terminal import Throbber, TerminalAssets
 from braid.core.config import AssetsPaths
 from braid.fp import result, Result, Ok
 

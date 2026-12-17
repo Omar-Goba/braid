@@ -9,7 +9,25 @@ from braid.agent import AgentError
 from braid.fp import Result
 
 
-### ~~~ TYPE DEFINTIONS ~~~ ###
+### ~~~ TYPE DEFINITIONS ~~~ ###
+TerminalSize = tuple[int, int]
+
+
+@dataclass(frozen=True, slots=True)
+class Buffer:
+    """Wrapped conversation and prompt rows.
+
+    Attributes:
+        virtual_buffer: Full transcript and prompt with top padding.
+        content_buffer: Scrollable banner, messages and status.
+        user_prompt_buffer: Fixed prompt rows below the transcript.
+    """
+
+    virtual_buffer: list[str]
+    content_buffer: list[str]
+    user_prompt_buffer: list[str]
+
+
 @dataclass(frozen=True, slots=True)
 class Size:
     """Terminal dimensions measured in character cells.
@@ -28,11 +46,11 @@ class Size:
 
 @dataclass(frozen=True, slots=True)
 class Draft:
-    """A requested change to the transcript scroll offset.
+    """Text being edited before submission.
 
     Attributes:
-        row: Number of rows to move. Positive values move toward older content;
-            negative values move toward the bottom. This is not a row index.
+        text: Current input line.
+        cursor: Character index where the next insertion begins.
     """
 
     text: str
