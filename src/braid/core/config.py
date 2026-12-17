@@ -1,23 +1,12 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
+
+### ~~~ LOCAL IMPORTS ~~~ ###
+from braid.conversation import GenerationConfig
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
-class Model(StrEnum):
-    SOL = "gpt-5.6-sol"
-    TERRA = "gpt-5.6-terra"
-    LUNA = "gpt-5.6-luna"
-    OSS = "gpt-oss:20b"
-
-
-@dataclass(frozen=True, slots=True)
-class Configuration:
-    model: Model = Model.LUNA
-    temperature: float = 0.0
-
-
 @dataclass(frozen=True, slots=True)
 class AssetsPaths:
     banner_path: Path
@@ -37,7 +26,7 @@ class ConnectionSettings:
 class Settings:
     connection: ConnectionSettings
     assets_paths: AssetsPaths
-    configuration: Configuration
+    configuration: GenerationConfig
 
 
 if __name__ == "__main__":

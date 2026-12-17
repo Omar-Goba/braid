@@ -4,8 +4,8 @@
 from . import state, transitions
 
 ### ~~~ TYPES ~~~ ###
+from .model import Usage, State, Reply, Model, GenerationConfig
 from .events import Role, Message, ConversationEvent
-from .model import Usage, State, Reply
 
 __all__ = [
     "state",
@@ -16,4 +16,6 @@ __all__ = [
     "Usage",
     "State",
     "Reply",
+    "Model",
+    "GenerationConfig",
 ]

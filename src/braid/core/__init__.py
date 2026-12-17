@@ -1,6 +1,5 @@
-"""Configuration and error types."""
+"""Shared error types."""
 
-from .config import Configuration, Model
 from .errors import (
     ChatError,
     ChatErrorKind,
@@ -13,8 +12,6 @@ from .errors import (
 __all__ = [
     "ChatError",
     "ChatErrorKind",
-    "Configuration",
-    "Model",
     "StartupError",
     "StartupErrorKind",
     "TerminalError",

@@ -641,7 +641,7 @@ def read_input(
 
 if __name__ == "__main__":
     from .assets import load_assets, parse_assets_paths
-    from braid.core.config import Configuration
+    from braid.conversation import GenerationConfig
 
     size_result = get_terminal_size()
     if not result.is_ok(size_result):
@@ -651,7 +651,7 @@ if __name__ == "__main__":
         state.append_message(
             state.append_message(
                 state.append_message(
-                    state.init_state(Configuration(), ""),
+                    state.init_state(GenerationConfig(), ""),
                     "hello",
                     Role.USER,
                 ),

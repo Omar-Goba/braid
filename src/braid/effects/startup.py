@@ -5,23 +5,10 @@ import math
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.core import (
-    errors,
-    StartupError,
-    StartupErrorKind,
-    Configuration,
-    Model,
-)
-from braid.conversation import State, state as history
-from braid.core.config import (
-    ConnectionSettings,
-    Settings,
-)
-from .assets import (
-    Assets,
-    parse_assets_paths,
-    load_assets,
-)
+from braid.conversation import GenerationConfig, Model, State, state as history
+from braid.core import errors, StartupError, StartupErrorKind
+from .assets import Assets, parse_assets_paths, load_assets
+from braid.core.config import ConnectionSettings, Settings
 from braid.tools import Tool, ToolError, registry
 from braid.fp import result, Result, Ok
 
@@ -105,7 +92,7 @@ def parse_settings(
             kind=StartupErrorKind.INVALID_SETTINGS,
             message="TEMPERATURE must be a finite number.",
         )
-    configuration = Configuration(model=model, temperature=temperature)
+    configuration = GenerationConfig(model=model, temperature=temperature)
 
     return Ok(
         Settings(

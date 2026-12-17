@@ -3,8 +3,7 @@ from typing import Sequence, Iterator
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .events import Message, Role, ConversationEvent
-from braid.core.config import Configuration
-from .model import State, Usage
+from .model import State, Usage, GenerationConfig
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 DEFAULT_SYSTEM_PROMPT_PATH = "./axl/system-prompt.md"
@@ -17,13 +16,13 @@ DEFUALT_TEMPERATURE = 0.0
 
 ### ~~~ FUNCTIONS ~~~ ###
 def init_state(
-    config: Configuration,
+    config: GenerationConfig,
     system_prompt: str,
 ) -> State:
     """
     Initializes the state with the provided configuration, and system prompt.
     Args:
-        config (Configuration): The configuration object containing model settings.
+        config (GenerationConfig): The configuration object containing model settings.
         system_prompt (str): The system prompt to initialize the conversation.
     Returns:
         State: The initial state of the conversation.
@@ -44,14 +43,14 @@ def append_new_state(
     events: Sequence[ConversationEvent],
     *,
     usage: Usage | None = None,
-    config: Configuration | None = None,
+    config: GenerationConfig | None = None,
 ) -> State:
     """
     Appends a new state with the provided events, usage, and optional configuration.
     Args:
         state (State): the latest state we have reached so far
         events (tuple[ConversationEvent]): the new events to append
-        config (Configuration|None): optional configs to switch models mid convo
+        config (GenerationConfig | None): optional configs to switch models mid convo
     Returns:
         new_state (State): the new state linked
     """
@@ -75,7 +74,7 @@ def append_message(
     role: Role,
     *,
     usage: Usage | None = None,
-    config: Configuration | None = None,
+    config: GenerationConfig | None = None,
 ) -> State:
     """
     same as the above one but this one is more user friendly by handling the
@@ -84,7 +83,7 @@ def append_message(
         state (State): the latest state we have reached so far
         content (str): the actual string
         role (Role): the role responsible for this string
-        config (Configuration|None): optional configs to switch models mid convo
+        config (GenerationConfig | None): optional configs to switch models mid convo
     Returns:
         new_state (State): the new state linked
     """
