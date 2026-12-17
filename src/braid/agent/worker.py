@@ -4,11 +4,11 @@ from openai import OpenAI
 from queue import Queue
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.core.errors import ChatErrorKind, ChatError, create_chat_error
+from .errors import AgentError, AgentErrorKind
 from braid.conversation import State
 from braid.fp import Result, Ok
 from braid.tools import Tool
-from . import loop
+from . import errors, loop
 
 ### ~~~ TYPE DEFINITION ~~~ ###
 # None
@@ -20,7 +20,7 @@ def _run_request(
     tools: list[Tool],
     client: OpenAI,
     prompt: str,
-    responses: Queue[Result[State, ChatError]],
+    responses: Queue[Result[State, AgentError]],
 ) -> None:
     """
     Run the LLM request and send its result to the terminal owner.
@@ -39,8 +39,8 @@ def _run_request(
         responses.put(loop.run_turn(state, tools, client, prompt))
     except BaseException as e:
         responses.put(
-            create_chat_error(
-                kind=ChatErrorKind.UNEXPECTED_FAILURE,
+            errors.create_agent_error(
+                kind=AgentErrorKind.UNEXPECTED_FAILURE,
                 message=f"Unexpected model request failure: {e}",
             )
         )
@@ -48,7 +48,7 @@ def _run_request(
 
 def start_request(
     state: State, tools: list[Tool], client: OpenAI, prompt: str
-) -> Result[Queue[Result[State, ChatError]], ChatError]:
+) -> Result[Queue[Result[State, AgentError]], AgentError]:
     """
     Start an LLM request in the background.
     Args:
@@ -57,12 +57,12 @@ def start_request(
         client (OpenAI): The client used to make the request.
         prompt (str): The user's prompt.
     Returns:
-        Result[Queue[Result[State, ChatError]], ChatError]: A queue for the request
+        Result[Queue[Result[State, AgentError]], AgentError]: A queue for the request
         result, or an error if the worker could not start.
     Effect:
         Starts a background thread that performs the request.
     """
-    responses: Queue[Result[State, ChatError]] = Queue(maxsize=1)
+    responses: Queue[Result[State, AgentError]] = Queue(maxsize=1)
     try:
         Thread(
             target=_run_request,
@@ -70,8 +70,8 @@ def start_request(
             daemon=True,
         ).start()
     except Exception as e:
-        return create_chat_error(
-            kind=ChatErrorKind.UNEXPECTED_FAILURE,
+        return errors.create_agent_error(
+            kind=AgentErrorKind.UNEXPECTED_FAILURE,
             message=f"Unable to start model request: {e}",
         )
     return Ok(responses)

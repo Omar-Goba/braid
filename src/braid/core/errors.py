@@ -7,15 +7,6 @@ from braid.fp import Err
 
 
 ### ~~~ TYPES DEFINITION ~~~ ###
-class ChatErrorKind(Enum):
-    CONNECTION = "connection"
-    TIMEOUT = "timeout"
-    API_REJECTION = "api_rejection"
-    INVALID_RESPONSE = "invalid_response"
-    UNEXPECTED_FAILURE = "unexpected_failure"
-    MAX_TOOL_ITERATIONS = "max_tool_iterations"
-
-
 class StartupErrorKind(Enum):
     INVALID_SETTINGS = "invalid_settings"
     ASSETS_LOAD_FAILURE = "assets_load_failure"
@@ -26,12 +17,6 @@ class StartupErrorKind(Enum):
 class TerminalErrorKind(Enum):
     INVALID_SIZE = "invalid_size"
     IO_FAILURE = "io_failure"
-
-
-@dataclass(frozen=True, slots=True)
-class ChatError:
-    kind: ChatErrorKind
-    message: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,18 +32,6 @@ class TerminalError:
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
-def create_chat_error(kind: ChatErrorKind, message: str) -> Err[ChatError]:
-    """
-    Creates a ChatError object and wraps it in an Err result.
-    Args:
-        kind (ChatErrorKind): The kind of error that occurred.
-        message (str): A descriptive message about the error.
-    Returns:
-        Err[ChatError]: An Err result containing the ChatError object.
-    """
-    return Err(ChatError(kind=kind, message=message))
-
-
 def create_startup_error(kind: StartupErrorKind, message: str) -> Err[StartupError]:
     """
     Creates a StartupError object and wraps it in an Err result.

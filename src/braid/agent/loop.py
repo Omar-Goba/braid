@@ -3,10 +3,11 @@ from openai import OpenAI
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.conversation import State, Reply, transitions, state as history
-from braid.core.errors import ChatErrorKind, ChatError, create_chat_error
 from braid.fp import Result, Step, Done, result, trampoline, Ok, Bounce
 from braid.tools import Tool, ToolCallResult, execution
+from .errors import AgentError, AgentErrorKind
 from braid.llm import request
+from . import errors
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 MAX_TOOL_ITER = 5
@@ -49,17 +50,17 @@ def process_reply(
 
 def run_turn(
     state: State, tools: list[Tool], client: OpenAI, prompt: str
-) -> Result[State, ChatError]:
+) -> Result[State, AgentError]:
     """
     Calls the LLM with the given prompt and creates a new state and returns it.
     Args:
         state (State): The current state of the conversation.
         tools (list[Tool]): The list of available tools for the LLM.
         prompt (str): The prompt to send to the LLM.
-        model (str): The model to use for the LLM. Defaults to "gpt-4".
+        client (OpenAI): The client used for model requests.
     Returns:
-        Result[State, ChatError]: A Result object containing either a new State object
-            or a ChatError object.
+        Result[State, AgentError]: A Result object containing either a new State object
+            or an AgentError object.
     Note:
         This function depends on a global constant MAX_TOOL_ITER to limit the number of
         tool iterations. TODO: this needs to be migrated to the config.
@@ -67,20 +68,20 @@ def run_turn(
     ### 1. Prepare the turn (pure) ###
     pending_state: State = transitions.prepare_turn(state, prompt)
 
-    def _turn(current_state: State, remaining: int) -> Step[Result[State, ChatError]]:
+    def _turn(current_state: State, remaining: int) -> Step[Result[State, AgentError]]:
         """
         Recursive function to handle the turn-taking process with the LLM.
         Args:
             current_state (State): The current state of the conversation.
         Returns:
-            Step[Result[State, ChatError]]: A Step object containing either a new State
-                object or a ChatError object.
+            Step[Result[State, AgentError]]: A Step object containing either a new State
+                object or an AgentError object.
         """
         ### 2.0. base case check [max tool iterations] (pure) ###
         if remaining <= 0:
             return Done(
-                create_chat_error(
-                    kind=ChatErrorKind.MAX_TOOL_ITERATIONS,
+                errors.create_agent_error(
+                    kind=AgentErrorKind.MAX_TOOL_ITERATIONS,
                     message=f"Maximum tool iterations ({MAX_TOOL_ITER}) reached.",
                 )
             )
@@ -89,7 +90,14 @@ def run_turn(
 
         ### 2.2. base case check [error on reply] (pure) ###
         if not result.is_ok(reply_result):
-            return Done(reply_result)
+            cause = reply_result.error
+            return Done(
+                errors.create_agent_error(
+                    kind=AgentErrorKind.LLM_FAILURE,
+                    message=cause.message,
+                    cause=cause,
+                )
+            )
         reply = reply_result.value
 
         ### 2.3. process the reply (impure) ###

@@ -1,13 +1,19 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from openai import OpenAI
+from openai import (
+    APIResponseValidationError,
+    APIConnectionError,
+    APITimeoutError,
+    APIStatusError,
+    OpenAI,
+)
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.core.errors import ChatErrorKind, ChatError, create_chat_error
 from braid.conversation import State, Reply, ConversationEvent
 from braid.conversation import state as history
+from .errors import LLMError, LLMErrorKind
 from braid.tools import Tool, registry
 from braid.fp import Result, result
-from . import protocol
+from . import errors, protocol
 
 ### ~~~ TYPE DEFINITION ~~~ ###
 # None
@@ -16,7 +22,7 @@ from . import protocol
 ### ~~~ FUNCTIONS ~~~ ###
 def request_reply(
     state: State, tools: list[Tool], client: OpenAI
-) -> Result[Reply, ChatError]:
+) -> Result[Reply, LLMError]:
     """
     Requests a reply from the LLM based on the current state of the conversation.
     Args:
@@ -24,8 +30,8 @@ def request_reply(
         tools (list[Tool]): The list of available tools for the LLM.
         client (OpenAI): The OpenAI client used to make the request.
     Returns:
-        Result[Reply, ChatError]: A Result object containing either a Reply object or
-            a ChatError object.
+        Result[Reply, LLMError]: A Result object containing either a Reply object or
+            an LLMError object.
     Assumption:
         the incoming state must have the appended user state thus we require the
         function `prepare_turn` to have been called before this stage.
@@ -35,7 +41,7 @@ def request_reply(
     conversation: list[ConversationEvent] = history.get_events(state)
 
     ### traverse the conversation and serialise each event ###
-    serialised_conversation_result: Result[list[dict], ChatError] = result.traverse(
+    serialised_conversation_result: Result[list[dict], LLMError] = result.traverse(
         conversation, protocol.serialise_event
     )
 
@@ -50,9 +56,24 @@ def request_reply(
             input=serialised_conversation_result.value,  # type: ignore
             tools=registry.prepare_tools_for_llm(tools),  # type: ignore
         )
-    except Exception as e:
-        return create_chat_error(
-            kind=ChatErrorKind.API_REJECTION,
+    except APITimeoutError as e:
+        return errors.create_llm_error(
+            kind=LLMErrorKind.TIMEOUT,
+            message=f"LLM request timed out: {e}",
+        )
+    except APIConnectionError as e:
+        return errors.create_llm_error(
+            kind=LLMErrorKind.CONNECTION,
+            message=f"LLM connection failed: {e}",
+        )
+    except APIResponseValidationError as e:
+        return errors.create_llm_error(
+            kind=LLMErrorKind.INVALID_RESPONSE,
+            message=f"Invalid model response: {e}",
+        )
+    except APIStatusError as e:
+        return errors.create_llm_error(
+            kind=LLMErrorKind.API_REJECTION,
             message=f"LLM call failed with error: {e}",
         )
 

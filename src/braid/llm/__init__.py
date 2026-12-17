@@ -1,6 +1,9 @@
 """Model provider protocol and requests."""
 
 ### ~~~ NAMESPACES ~~~ ###
-from . import protocol, request
+from . import errors, protocol, request
 
-__all__ = ["protocol", "request"]
+### ~~~ TYPES ~~~ ###
+from .errors import LLMError, LLMErrorKind
+
+__all__ = ["errors", "protocol", "request", "LLMError", "LLMErrorKind"]

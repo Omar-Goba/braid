@@ -1,6 +1,9 @@
 """Agent turns and background request execution."""
 
 ### ~~~ NAMESPACES ~~~ ###
-from . import loop, worker
+from . import errors, loop, worker
 
-__all__ = ["loop", "worker"]
+### ~~~ TYPES ~~~ ###
+from .errors import AgentError, AgentErrorKind
+
+__all__ = ["errors", "loop", "worker", "AgentError", "AgentErrorKind"]

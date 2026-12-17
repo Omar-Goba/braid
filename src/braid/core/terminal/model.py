@@ -4,8 +4,8 @@ from enum import Enum
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.core.errors import ChatError
 from braid.conversation import Reply
+from braid.agent import AgentError
 from braid.fp import Result
 
 
@@ -161,7 +161,7 @@ class Pending:
 
 # A turn is awaiting a result, has a reply, or has a failure.
 # Keeping it beside TurnView, not in fp/result.py.
-type TurnOutCome = Pending | Result[Reply, ChatError]
+type TurnOutCome = Pending | Result[Reply, AgentError]
 
 
 @dataclass(frozen=True, slots=True)

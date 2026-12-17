@@ -3,10 +3,11 @@ from openai.types.responses import Response, ResponseOutputItem
 import json
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.core.errors import ChatError, ChatErrorKind, create_chat_error
 from braid.conversation import ConversationEvent, Message, Reply
 from braid.tools import ToolCall, ToolCallResult
+from .errors import LLMError, LLMErrorKind
 from braid.fp import Result, Ok, Err
+from . import errors
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
@@ -14,15 +15,15 @@ from braid.fp import Result, Ok, Err
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def interpret_response(response: Response) -> Result[Reply, ChatError]:
+def interpret_response(response: Response) -> Result[Reply, LLMError]:
     """
     Interprets the response from the LLM and returns a Result object containing either
-    a Reply object or a ChatError object.
+    a Reply object or an LLMError object.
     Args:
         response (Response): The response object from the LLM.
     Returns:
-        Result[Reply, ChatError]: A Result object containing either a Reply object or
-            a ChatError object.
+        Result[Reply, LLMError]: A Result object containing either a Reply object or
+            an LLMError object.
     """
     ### extract all that we need ###
     try:
@@ -53,15 +54,15 @@ def interpret_response(response: Response) -> Result[Reply, ChatError]:
             if output.type == "function_call"
         ]
     except (AttributeError, TypeError, ValueError) as e:
-        return create_chat_error(
-            kind=ChatErrorKind.INVALID_RESPONSE,
+        return errors.create_llm_error(
+            kind=LLMErrorKind.INVALID_RESPONSE,
             message=f"Invalid response from the model: {e}",
         )
 
     ### validate the status first ###
     if status != "completed":
-        return create_chat_error(
-            kind=ChatErrorKind.INVALID_RESPONSE,
+        return errors.create_llm_error(
+            kind=LLMErrorKind.INVALID_RESPONSE,
             message=f"LLM call failed with status: {status}. Response object: {response}",
         )
     if (
@@ -69,13 +70,13 @@ def interpret_response(response: Response) -> Result[Reply, ChatError]:
         or not hasattr(usage, "input_tokens")
         or not hasattr(usage, "output_tokens")
     ):
-        return create_chat_error(
-            kind=ChatErrorKind.INVALID_RESPONSE,
+        return errors.create_llm_error(
+            kind=LLMErrorKind.INVALID_RESPONSE,
             message="Usage object is None. Cannot extract token counts.",
         )
     if tools == [] and output_text == "":
-        return create_chat_error(
-            kind=ChatErrorKind.INVALID_RESPONSE,
+        return errors.create_llm_error(
+            kind=LLMErrorKind.INVALID_RESPONSE,
             message="No output text or tool calls found in the response.",
         )
 
@@ -91,14 +92,14 @@ def interpret_response(response: Response) -> Result[Reply, ChatError]:
     return Ok(reply)
 
 
-def serialise_event(event: ConversationEvent) -> Result[dict, ChatError]:
+def serialise_event(event: ConversationEvent) -> Result[dict, LLMError]:
     """
     Serialises a ConversationEvent into a dictionary suitable for sending to the LLM.
     Args:
         event (ConversationEvent): The event to serialise.
     Returns:
-        Result[dict, ChatError]: A Result object containing either a dictionary
-            representation of the event or a ChatError object.
+        Result[dict, LLMError]: A Result object containing either a dictionary
+            representation of the event or an LLMError object.
     """
     ### serialise the event using structural pattern matching ###
     match event:
@@ -117,8 +118,8 @@ def serialise_event(event: ConversationEvent) -> Result[dict, ChatError]:
                     }
                 )
             except (TypeError, ValueError) as e:
-                return create_chat_error(
-                    kind=ChatErrorKind.INVALID_RESPONSE,
+                return errors.create_llm_error(
+                    kind=LLMErrorKind.INVALID_RESPONSE,
                     message=f"Failed to serialise tool call arguments: {e}",
                 )
         ## 3. serialise a tool call result event with a string result ##
@@ -143,8 +144,8 @@ def serialise_event(event: ConversationEvent) -> Result[dict, ChatError]:
                     }
                 )
             except (TypeError, ValueError) as e:
-                return create_chat_error(
-                    kind=ChatErrorKind.INVALID_RESPONSE,
+                return errors.create_llm_error(
+                    kind=LLMErrorKind.INVALID_RESPONSE,
                     message=f"Failed to serialise tool call result: {e}",
                 )
         ## 5. serialise a tool call result event with an error ##
@@ -158,8 +159,8 @@ def serialise_event(event: ConversationEvent) -> Result[dict, ChatError]:
             )
         ## 6. handle unknown event types ##
         case _:
-            return create_chat_error(
-                kind=ChatErrorKind.INVALID_RESPONSE,
+            return errors.create_llm_error(
+                kind=LLMErrorKind.INVALID_RESPONSE,
                 message=f"Unknown event type: {event}",
             )
 

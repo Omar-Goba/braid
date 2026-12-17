@@ -1,8 +1,6 @@
 """Shared error types."""
 
 from .errors import (
-    ChatError,
-    ChatErrorKind,
     StartupError,
     StartupErrorKind,
     TerminalError,
@@ -10,8 +8,6 @@ from .errors import (
 )
 
 __all__ = [
-    "ChatError",
-    "ChatErrorKind",
     "StartupError",
     "StartupErrorKind",
     "TerminalError",
