@@ -6,7 +6,7 @@ from braid.tools import ToolCall, ToolCallResult
 from braid.conversation import State, Reply
 from braid.llm import LLMError
 from braid.fp import Result
-from . import AgentError
+from .errors import AgentError
 
 ### ~~~ TYPE DEFINITION ~~~ ###
 type ReplyCapability = Callable[[State], Result[Reply, LLMError]]

@@ -1,12 +1,13 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from openai import OpenAI
+# None
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.conversation import State, Reply, transitions, state as history
 from braid.fp import Result, Step, Done, result, trampoline, Ok, Bounce
-from braid.tools import Tool, ToolCallResult
-from braid.llm import request
-from . import errors, AgentError, AgentErrorKind, ToolsCapability, ReplyCapability
+from braid.tools import ToolCallResult
+from .errors import AgentError, AgentErrorKind
+from .capabilities import ToolsCapability, ReplyCapability
+from . import errors
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 MAX_TOOL_ITER = 5
