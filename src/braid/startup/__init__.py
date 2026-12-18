@@ -8,15 +8,15 @@ from .model import Assets, AssetsPaths, ConnectionSettings, Settings, Resources
 from .errors import StartupError, StartupErrorKind
 
 __all__ = [
-    "errors",
-    "config",
-    "assets",
-    "bootstrap",
     "Assets",
     "AssetsPaths",
     "ConnectionSettings",
-    "Settings",
     "Resources",
+    "Settings",
     "StartupError",
     "StartupErrorKind",
+    "assets",
+    "bootstrap",
+    "config",
+    "errors",
 ]

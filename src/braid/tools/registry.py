@@ -1,5 +1,6 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from typing import Callable, Any, get_type_hints
+from typing import Any, get_type_hints
+from collections.abc import Callable
 from pydantic import TypeAdapter
 import inspect
 
@@ -51,7 +52,7 @@ def construct_declaration(
     ### build the fields ###
     properties = {}
     required_fields = []
-    for param_name in func_signature.parameters.keys():
+    for param_name in func_signature.parameters:
         """
         For each parameter in the function signature, we will:
         1. Get the parameter type from the type hints if available.

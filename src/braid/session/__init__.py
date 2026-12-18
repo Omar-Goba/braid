@@ -2,4 +2,4 @@
 
 from .model import ActiveRequest, Idle, Busy, Stopping, Phase, Session
 
-__all__ = ["ActiveRequest", "Idle", "Busy", "Stopping", "Phase", "Session"]
+__all__ = ["ActiveRequest", "Busy", "Idle", "Phase", "Session", "Stopping"]

@@ -74,8 +74,8 @@ def run_tool_call_for_llm(tool: ToolCall, tools_registry: list[Tool]) -> ToolCal
         result=outcome,
     )
 
+
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
 #  (/
-

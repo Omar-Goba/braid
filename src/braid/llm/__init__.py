@@ -6,4 +6,4 @@ from . import errors, protocol, request
 ### ~~~ TYPES ~~~ ###
 from .errors import LLMError, LLMErrorKind
 
-__all__ = ["errors", "protocol", "request", "LLMError", "LLMErrorKind"]
+__all__ = ["LLMError", "LLMErrorKind", "errors", "protocol", "request"]

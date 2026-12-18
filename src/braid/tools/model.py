@@ -1,6 +1,7 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from typing import Callable, Any
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
@@ -27,6 +28,7 @@ class ToolCall:
 class ToolCallResult:
     call_id: str
     result: Result[Any, ToolError]
+
 
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_

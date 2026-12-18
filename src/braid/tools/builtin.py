@@ -87,12 +87,9 @@ def search_content(keyword: str, directory: str = ".") -> list[str]:
     for root, _, files in os.walk(directory):
         for file in files:
             file_path = os.path.join(root, file)
-            try:
-                with open(file_path, "r") as f:
-                    if keyword in f.read():
-                        matching_files.append(file_path)
-            except Exception as e:
-                print(f"Could not read file {file_path}: {e}")
+            with open(file_path, "r") as f:
+                if keyword in f.read():
+                    matching_files.append(file_path)
     return matching_files
 
 
