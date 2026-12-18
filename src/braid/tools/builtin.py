@@ -64,7 +64,11 @@ def search_files(keyword: str, directory: str = ".") -> list[str]:
         directory (str): The directory to search in. Defaults to the current directory.
     Returns:
         list[str]: A list of file names that contain the keyword.
+    Raises:
+        ValueError: If the specified directory is not valid.
     """
+    if not os.path.isdir(directory):
+        raise ValueError(f"{directory} is not a valid directory.")
     matching_files = []
     for root, _, files in os.walk(directory):
         for file in files:
@@ -82,7 +86,11 @@ def search_content(keyword: str, directory: str = ".") -> list[str]:
         directory (str): The directory to search in. Defaults to the current directory.
     Returns:
         list[str]: A list of file names that contain the keyword in their content.
+    Raises:
+        ValueError: If the specified directory is not valid.
     """
+    if not os.path.isdir(directory):
+        raise ValueError(f"{directory} is not a valid directory.")
     matching_files = []
     for root, _, files in os.walk(directory):
         for file in files:
