@@ -21,14 +21,14 @@ from . import errors, protocol
 
 ### ~~~ FUNCTIONS ~~~ ###
 def request_reply(
-    state: State, tools: list[Tool], client: OpenAI
+    tools: list[Tool], client: OpenAI, state: State
 ) -> Result[Reply, LLMError]:
     """
     Requests a reply from the LLM based on the current state of the conversation.
     Args:
-        state (State): The current state of the conversation.
         tools (list[Tool]): The list of available tools for the LLM.
         client (OpenAI): The OpenAI client used to make the request.
+        state (State): The current state of the conversation.
     Returns:
         Result[Reply, LLMError]: A Result object containing either a Reply object or
             an LLMError object.
@@ -79,6 +79,7 @@ def request_reply(
 
     ### interpret the response and return the result ###
     return protocol.interpret_response(response_object)
+
 
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_

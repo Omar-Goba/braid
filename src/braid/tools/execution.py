@@ -81,8 +81,8 @@ def run_tool_call_for_llm(
 
 def run_tool_calls_for_llm(
     executor: ThreadPoolExecutor,
-    tool_calls: Sequence[ToolCall],
     tools_registry: list[Tool],
+    tool_calls: Sequence[ToolCall],
 ) -> tuple[ToolCallResult, ...]:
     """
     Executes multiple tool calls for the LLM concurrently using a ThreadPoolExecutor.
@@ -95,9 +95,9 @@ def run_tool_calls_for_llm(
     Args:
         executor (ThreadPoolExecutor): The ThreadPoolExecutor used to execute the tool
             calls concurrently.
+        tools_registry (list[Tool]): The list of available tools in the registry.
         tool_calls (sequence[ToolCall]): A sequence of ToolCall objects containing the
             names of the tools to call and the arguments for the function calls.
-        tools_registry (list[Tool]): The list of available tools in the registry.
     Returns:
         tuple[ToolCallResult, ...]: A tuple of ToolCallResult objects containing the
             call IDs and the results of the function calls, which are either Ok results
