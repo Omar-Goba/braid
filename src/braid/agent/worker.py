@@ -1,34 +1,31 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from threading import Thread
-from openai import OpenAI
 from queue import Queue
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .errors import AgentError, AgentErrorKind
 from braid.conversation import State
 from braid.fp import Result, Ok
-from braid.tools import Tool
-from . import errors, loop
+from .capabilities import Agent
+from . import errors
 
 ### ~~~ TYPE DEFINITION ~~~ ###
 # None
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def _run_request(
+def _run_turn(
     state: State,
-    tools: list[Tool],
-    client: OpenAI,
     prompt: str,
+    agent: Agent,
     responses: Queue[Result[State, AgentError]],
 ) -> None:
     """
     Run the LLM request and send its result to the terminal owner.
     Args:
         state (State): The current state of the conversation.
-        tools (list[Tool]): The list of available tools for the LLM.
-        client (OpenAI): The client used to make the request.
         prompt (str): The user's prompt.
+        agent (Agent): The agent that will handle the request.
         responses (Queue): The queue receiving the request outcome.
     Returns:
         None
@@ -36,7 +33,7 @@ def _run_request(
         Calls the LLM and sends an outcome through the queue.
     """
     try:
-        responses.put(loop.run_turn(state, tools, client, prompt))
+        responses.put(agent(state, prompt))
     except BaseException as e:
         responses.put(
             errors.create_agent_error(
@@ -46,16 +43,16 @@ def _run_request(
         )
 
 
-def start_request(
-    state: State, tools: list[Tool], client: OpenAI, prompt: str
+def start_turn(
+    state: State, prompt: str, agent: Agent
 ) -> Result[Queue[Result[State, AgentError]], AgentError]:
     """
-    Start an LLM request in the background.
+    Starts a background thread that performs the request to the LLM and returns a queue
+    that will receive the result of the request.
     Args:
         state (State): The current state of the conversation.
-        tools (list[Tool]): The list of available tools for the LLM.
-        client (OpenAI): The client used to make the request.
         prompt (str): The user's prompt.
+        agent (Agent): The agent that will handle the request.
     Returns:
         Result[Queue[Result[State, AgentError]], AgentError]: A queue for the request
         result, or an error if the worker could not start.
@@ -65,8 +62,8 @@ def start_request(
     responses: Queue[Result[State, AgentError]] = Queue(maxsize=1)
     try:
         Thread(
-            target=_run_request,
-            args=(state, tools, client, prompt, responses),
+            target=_run_turn,
+            args=(state, prompt, agent, responses),
             daemon=True,
         ).start()
     except Exception as e:
@@ -76,6 +73,9 @@ def start_request(
         )
     return Ok(responses)
 
+
+if __name__ == "__main__":
+    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_

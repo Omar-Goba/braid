@@ -69,7 +69,7 @@ def main_loop(resources: Resources) -> Result[int, TerminalError]:
             return drawn
 
         ### run the model call without letting the worker write to the terminal ###
-        request_result = worker.start_request(
+        request_result = worker.start_turn(
             state, resources.tools, resources.client, user_input
         )
         if not result.is_ok(request_result):
