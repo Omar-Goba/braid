@@ -4,10 +4,9 @@ from openai import OpenAI
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.conversation import State, Reply, transitions, state as history
 from braid.fp import Result, Step, Done, result, trampoline, Ok, Bounce
-from braid.tools import Tool, ToolCallResult, execution
-from .errors import AgentError, AgentErrorKind
+from braid.tools import Tool, ToolCallResult
 from braid.llm import request
-from . import errors
+from . import errors, AgentError, AgentErrorKind, ToolsCapability, ReplyCapability
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 MAX_TOOL_ITER = 5
@@ -16,7 +15,7 @@ MAX_TOOL_ITER = 5
 ### ~~~ FUNCTIONS ~~~ ###
 def process_reply(
     state: State,
-    tools: list[Tool],
+    tools_capability: ToolsCapability,
     reply: Reply,
 ) -> State:
     """
@@ -25,7 +24,7 @@ def process_reply(
     for the tool call results.
     Args:
         state (State): The current state of the conversation.
-        tools (list[Tool]): The list of available tools for the LLM.
+        tools_capability (ToolsCapability): The capability to execute tool calls.
         reply (Reply): The reply from the LLM containing text, tool calls, and token
             usage information.
     Returns:
@@ -35,9 +34,7 @@ def process_reply(
     new_state = transitions.complete_turn(state, reply)
 
     ### 2. handle tool calls (impure) ###
-    tool_call_responses: list[ToolCallResult] = [
-        execution.run_tool_call_for_llm(tool_call, tools) for tool_call in reply.tools
-    ]
+    tool_call_responses: tuple[ToolCallResult, ...] = tools_capability(reply.tools)
 
     ### 3. append the new state to the conversation (pure) ###
     new_state = history.append_new_state(
@@ -49,15 +46,19 @@ def process_reply(
 
 
 def run_turn(
-    state: State, tools: list[Tool], client: OpenAI, prompt: str
+    reply_capability: ReplyCapability,
+    tools_capability: ToolsCapability,
+    state: State,
+    prompt: str,
 ) -> Result[State, AgentError]:
     """
     Calls the LLM with the given prompt and creates a new state and returns it.
     Args:
+        reply_capability (ReplyCapability): The capability to send a prompt to the LLM
+            and receive a reply.
+        tools_capability (ToolsCapability): The capability to execute tool calls.
         state (State): The current state of the conversation.
-        tools (list[Tool]): The list of available tools for the LLM.
         prompt (str): The prompt to send to the LLM.
-        client (OpenAI): The client used for model requests.
     Returns:
         Result[State, AgentError]: A Result object containing either a new State object
             or an AgentError object.
@@ -85,8 +86,9 @@ def run_turn(
                     message=f"Maximum tool iterations ({MAX_TOOL_ITER}) reached.",
                 )
             )
+
         ### 2.1. make the request to the LLM (impure) ###
-        reply_result = request.request_reply(current_state, tools, client)
+        reply_result = reply_capability(current_state)
 
         ### 2.2. base case check [error on reply] (pure) ###
         if not result.is_ok(reply_result):
@@ -98,10 +100,11 @@ def run_turn(
                     cause=cause,
                 )
             )
+
         reply = reply_result.value
 
         ### 2.3. process the reply (impure) ###
-        new_state = process_reply(current_state, tools, reply)
+        new_state = process_reply(current_state, tools_capability, reply)
 
         ### 2.4. base case check [no tool calls] (pure) ###
         if len(reply.tools) == 0:
@@ -112,6 +115,9 @@ def run_turn(
 
     return trampoline.run(_turn(pending_state, MAX_TOOL_ITER))
 
+
+if __name__ == "__main__":
+    ...
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
