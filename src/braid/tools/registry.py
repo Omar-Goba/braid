@@ -7,9 +7,18 @@ import inspect
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .errors import ToolError, ToolErrorKind
 from braid.fp import Result, Ok, result
-from .builtin import get_current_time
+from .builtin import (
+    get_current_time,
+    list_directory,
+    read_file,
+    search_files,
+    search_content,
+    git_status,
+    git_diff,
+)
 from .model import Tool
 from . import errors
+
 
 ### ~~~ FUNCTIONS ~~~ ###
 def construct_declaration(
@@ -95,7 +104,15 @@ def get_tool_registry() -> Result[list[Tool], ToolError]:
             Tool objects or a ToolError object if an error occurred.
     """
     ### this is the only list that defines the tools available to the LLM ###
-    functions = [get_current_time]
+    functions = [
+        get_current_time,
+        list_directory,
+        read_file,
+        search_files,
+        search_content,
+        git_status,
+        git_diff,
+    ]
 
     ### get the names ###
     names = [func.__name__ for func in functions]
@@ -141,6 +158,7 @@ def prepare_tools_for_llm(tools: list[Tool]) -> list[dict[str, Any]]:
         list[dict[str, Any]]: A list of tool declarations as dictionaries.
     """
     return [tool.declaration for tool in tools]
+
 
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_

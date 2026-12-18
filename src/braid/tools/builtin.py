@@ -1,5 +1,7 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from datetime import datetime
+import subprocess
+import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 # None
@@ -19,6 +21,110 @@ def get_current_time() -> str:
         str: The current time as a string.
     """
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def list_directory(path: str = ".") -> list[str]:
+    """
+    Returns a list of files and directories in the specified path.
+    Args:
+        path (str): The path to the directory. Defaults to the current directory.
+    Returns:
+        list[str]: A list of files and directories in the specified path.
+    """
+    return os.listdir(path)
+
+
+def read_file(
+    file_path: str,
+    line_range: tuple[int, int] | None = None,
+) -> str:
+    """
+    Reads the contents of a file and returns it as a string.
+    Args:
+        file_path (str): The path to the file.
+        line_range (tuple[int, int] | None): A tuple specifying the range of lines to read (start, end).
+            If None, reads the entire file. Defaults to None.
+    Returns:
+        str: The contents of the file.
+    """
+    with open(file_path, "r") as file:
+        if line_range is None:
+            return file.read()
+        else:
+            start, end = line_range
+            lines = file.readlines()
+            return "".join(lines[start:end])
+
+
+def search_files(keyword: str, directory: str = ".") -> list[str]:
+    """
+    Searches for files in the specified directory that contain the given keyword.
+    Args:
+        keyword (str): The keyword to search for in file names.
+        directory (str): The directory to search in. Defaults to the current directory.
+    Returns:
+        list[str]: A list of file names that contain the keyword.
+    """
+    matching_files = []
+    for root, _, files in os.walk(directory):
+        for file in files:
+            if keyword in file:
+                matching_files.append(os.path.join(root, file))
+    return matching_files
+
+
+def search_content(keyword: str, directory: str = ".") -> list[str]:
+    """
+    Searches for files in the specified directory that contain the given keyword in
+    their content.
+    Args:
+        keyword (str): The keyword to search for in file contents.
+        directory (str): The directory to search in. Defaults to the current directory.
+    Returns:
+        list[str]: A list of file names that contain the keyword in their content.
+    """
+    matching_files = []
+    for root, _, files in os.walk(directory):
+        for file in files:
+            file_path = os.path.join(root, file)
+            try:
+                with open(file_path, "r") as f:
+                    if keyword in f.read():
+                        matching_files.append(file_path)
+            except Exception as e:
+                print(f"Could not read file {file_path}: {e}")
+    return matching_files
+
+
+def git_status() -> str:
+    """
+    Returns the current git status as a string.
+    Args:
+        None
+    Returns:
+        str: The current git status.
+    Exceptions:
+        subprocess.CalledProcessError: If the git command fails.
+    """
+    result = subprocess.run(
+        ["git", "status"], capture_output=True, text=True, check=True
+    )
+    return result.stdout
+
+
+def git_diff() -> str:
+    """
+    Returns the current git diff as a string.
+    Args:
+        None
+    Returns:
+        str: The current git diff.
+    Exceptions:
+        subprocess.CalledProcessError: If the git command fails.
+    """
+    result = subprocess.run(["git", "diff"], capture_output=True, text=True, check=True)
+    return result.stdout
+
 
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
