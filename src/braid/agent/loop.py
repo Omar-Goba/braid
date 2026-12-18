@@ -16,7 +16,7 @@ MAX_TOOL_ITER = 5
 ### ~~~ FUNCTIONS ~~~ ###
 def process_reply(
     state: State,
-    tools_capability: ToolsCapability,
+    execute_tools: ToolsCapability,
     reply: Reply,
 ) -> State:
     """
@@ -25,7 +25,7 @@ def process_reply(
     for the tool call results.
     Args:
         state (State): The current state of the conversation.
-        tools_capability (ToolsCapability): The capability to execute tool calls.
+        execute_tools (ToolsCapability): The capability to execute tool calls.
         reply (Reply): The reply from the LLM containing text, tool calls, and token
             usage information.
     Returns:
@@ -35,7 +35,7 @@ def process_reply(
     new_state = transitions.complete_turn(state, reply)
 
     ### 2. handle tool calls (impure) ###
-    tool_call_responses: tuple[ToolCallResult, ...] = tools_capability(reply.tools)
+    tool_call_responses: tuple[ToolCallResult, ...] = execute_tools(reply.tools)
 
     ### 3. append the new state to the conversation (pure) ###
     new_state = history.append_new_state(
@@ -47,17 +47,17 @@ def process_reply(
 
 
 def run_turn(
-    reply_capability: ReplyCapability,
-    tools_capability: ToolsCapability,
+    request_reply: ReplyCapability,
+    execute_tools: ToolsCapability,
     state: State,
     prompt: str,
 ) -> Result[State, AgentError]:
     """
     Calls the LLM with the given prompt and creates a new state and returns it.
     Args:
-        reply_capability (ReplyCapability): The capability to send a prompt to the LLM
+        request_reply (ReplyCapability): The capability to send a prompt to the LLM
             and receive a reply.
-        tools_capability (ToolsCapability): The capability to execute tool calls.
+        execute_tools (ToolsCapability): The capability to execute tool calls.
         state (State): The current state of the conversation.
         prompt (str): The prompt to send to the LLM.
     Returns:
@@ -89,7 +89,7 @@ def run_turn(
             )
 
         ### 2.1. make the request to the LLM (impure) ###
-        reply_result = reply_capability(current_state)
+        reply_result = request_reply(current_state)
 
         ### 2.2. base case check [error on reply] (pure) ###
         if not result.is_ok(reply_result):
@@ -105,7 +105,7 @@ def run_turn(
         reply = reply_result.value
 
         ### 2.3. process the reply (impure) ###
-        new_state = process_reply(current_state, tools_capability, reply)
+        new_state = process_reply(current_state, execute_tools, reply)
 
         ### 2.4. base case check [no tool calls] (pure) ###
         if len(reply.tools) == 0:
@@ -118,24 +118,24 @@ def run_turn(
 
 
 def make_agent(
-    reply_capability: ReplyCapability,
-    tools_capability: ToolsCapability,
+    request_reply: ReplyCapability,
+    execute_tools: ToolsCapability,
 ) -> Agent:
     """
     Creates an agent function that can be used to run a turn of conversation with the
     LLM.
     Args:
-        reply_capability (ReplyCapability): The capability to send a prompt to the LLM
+        request_reply (ReplyCapability): The capability to send a prompt to the LLM
             and receive a reply.
-        tools_capability (ToolsCapability): The capability to execute tool calls.
+        execute_tools (ToolsCapability): The capability to execute tool calls.
     Returns:
         Agent: A function that takes a State and a prompt string, and returns a Result
             containing either a new State or an AgentError.
     """
     return partial(
         run_turn,
-        reply_capability,
-        tools_capability,
+        request_reply,
+        execute_tools,
     )
 
 

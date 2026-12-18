@@ -137,17 +137,17 @@ def run_session(resources: Resources) -> Result[None, TerminalError]:
     ### introduce the executor context ###
     with ThreadPoolExecutor(max_workers=1) as executor:
         ### compose the agent and tools ###
-        reply_capability: ReplyCapability = partial(
+        request_reply: ReplyCapability = partial(
             request.request_reply,
             resources.tools,
             resources.client,
         )
-        tools_capability: ToolsCapability = partial(
+        execute_tools: ToolsCapability = partial(
             execution.run_tool_calls_for_llm,
             executor,
             resources.tools,
         )
-        agent: Agent = loop.make_agent(reply_capability, tools_capability)
+        agent: Agent = loop.make_agent(request_reply, execute_tools)
 
         ### partial the main loop with the current state and terminal assets ###
         run_chat = partial(
