@@ -7,7 +7,7 @@ import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .errors import TerminalError, TerminalErrorKind
-from braid.fp import Result, Ok
+from braid.fp import result, Result, Ok
 from .model import TerminalSize
 from . import errors
 
@@ -80,6 +80,46 @@ def restore_normal_screen() -> None:
     stdout.flush()
 
     return None
+
+
+def with_alternate_screen(
+    action: Callable[[], Result[None, TerminalError]],
+) -> Result[None, TerminalError]:
+    """
+    This function runs the terminal session for the interactive CLI. It switches to the
+    alternate screen, runs the main loop, and restores the normal screen upon completion
+    or interruption. It handles any errors that occur during these operations and
+    returns a Result object indicating success or failure.
+    Args:
+        run_chat (Callable[[], Result[None, TerminalError]]): A callable that runs the
+            main loop of the application and returns a Result object indicating success
+            or failure.
+    Returns:
+        Result[None, TerminalError]: A Result object indicating success (Ok) or failure
+            (Err) with a TerminalError.
+    Note:
+        Due to limitations in the terminal error handling, this function will prioritize
+        the terminal restore error over the main loop error if both occur.
+    """
+    ### switch to alternate screen ###
+    screen_result = use_alternate_screen()
+    if not result.is_ok(screen_result):
+        return screen_result
+
+    ### run the main loop!! ###
+    try:
+        action_result = action()
+    except KeyboardInterrupt:
+        action_result = Ok(None)
+    finally:
+        ### restore the normal screen ###
+        restore_result = restore_normal_screen()
+
+    ### handle the result ###
+    return result.bind(
+        restore_result,
+        lambda _: action_result,
+    )
 
 
 def get_terminal_size() -> Result[TerminalSize, TerminalError]:

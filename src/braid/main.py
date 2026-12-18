@@ -1,6 +1,5 @@
 ### GLOBAL IMPORTS ###
 from concurrent.futures import ThreadPoolExecutor
-from collections.abc import Callable
 from sys import stderr, stdout
 from functools import partial
 from queue import Empty
@@ -158,48 +157,7 @@ def run_session(resources: Resources) -> Result[None, TerminalError]:
         )
 
         ### run the terminal loop and return its result ###
-        return run_terminal(run_chat)
-
-
-def run_terminal(
-    run_chat: Callable[[], Result[None, TerminalError]],
-) -> Result[None, TerminalError]:
-    """
-    This function runs the terminal session for the interactive CLI. It switches to the
-    alternate screen, runs the main loop, and restores the normal screen upon completion
-    or interruption. It handles any errors that occur during these operations and
-    returns a Result object indicating success or failure.
-    Args:
-        run_chat (Callable[[], Result[None, TerminalError]]): A callable that runs the
-            main loop of the application and returns a Result object indicating success
-            or failure.
-    Returns:
-        Result[None, TerminalError]: A Result object indicating success (Ok) or failure
-            (Err) with a TerminalError.
-    Note:
-        Due to limitations in the terminal error handling, this function will prioritize
-        the terminal restore error over the main loop error if both occur.
-    """
-    ### switch to alternate screen ###
-    screen_result = screen.use_alternate_screen()
-    if not result.is_ok(screen_result):
-        print(f"Terminal failed: {screen_result.error.message}", file=stderr)
-        return screen_result
-
-    ### run the main loop!! ###
-    try:
-        loop_result = run_chat()
-    except KeyboardInterrupt:
-        loop_result = Ok(None)
-    finally:
-        ### restore the normal screen ###
-        restore_result = screen.restore_normal_screen()
-
-    ### handle the result ###
-    return result.bind(
-        restore_result,
-        lambda _: loop_result,
-    )
+        return screen.with_alternate_screen(run_chat)
 
 
 def main() -> int:
