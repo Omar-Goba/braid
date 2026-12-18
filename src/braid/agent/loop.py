@@ -1,12 +1,12 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-# None
+from functools import partial
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.conversation import State, Reply, transitions, state as history
 from braid.fp import Result, Step, Done, result, trampoline, Ok, Bounce
 from braid.tools import ToolCallResult
 from .errors import AgentError, AgentErrorKind
-from .capabilities import ToolsCapability, ReplyCapability
+from .capabilities import ToolsCapability, ReplyCapability, Agent
 from . import errors
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
@@ -115,6 +115,28 @@ def run_turn(
         return Bounce(lambda: _turn(new_state, remaining - 1))
 
     return trampoline.run(_turn(pending_state, MAX_TOOL_ITER))
+
+
+def make_agent(
+    reply_capability: ReplyCapability,
+    tools_capability: ToolsCapability,
+) -> Agent:
+    """
+    Creates an agent function that can be used to run a turn of conversation with the
+    LLM.
+    Args:
+        reply_capability (ReplyCapability): The capability to send a prompt to the LLM
+            and receive a reply.
+        tools_capability (ToolsCapability): The capability to execute tool calls.
+    Returns:
+        Agent: A function that takes a State and a prompt string, and returns a Result
+            containing either a new State or an AgentError.
+    """
+    return partial(
+        run_turn,
+        reply_capability,
+        tools_capability,
+    )
 
 
 if __name__ == "__main__":
