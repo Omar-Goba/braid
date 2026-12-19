@@ -17,6 +17,9 @@ from braid.agent import (
     ReplyCapability,
     ToolsCapability,
     SessionCapabilities,
+    CancellationCheck,
+    TurnCapabilities,
+    AgentInvocation,
 )
 from braid.terminal import TerminalAssets
 from braid.tools import execution
@@ -86,12 +89,18 @@ def main_loop(
         if not result.is_ok(drawn):
             return drawn
 
-        ### run the model call without letting the worker write to the terminal ###
-        request_result = worker.start_turn(
-            state=state,
-            prompt=user_input,
-            agent=agent,
+        ### create the agent invocation thunk ###
+        is_cancelled: CancellationCheck = lambda: False
+        turn_capabilities = TurnCapabilities(is_cancelled=is_cancelled)
+        agent_invocation: AgentInvocation = partial(
+            agent,
+            turn_capabilities,
+            state,
+            user_input,
         )
+
+        ### run the model call without letting the worker write to the terminal ###
+        request_result = worker.start_turn(agent_invocation=agent_invocation)
         if not result.is_ok(request_result):
             status = f"Error: {request_result.error.message}"
             continue

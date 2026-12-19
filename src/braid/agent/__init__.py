@@ -5,7 +5,15 @@ from . import errors, loop, worker
 
 ### ~~~ TYPES ~~~ ###
 from .errors import AgentError, AgentErrorKind
-from .capabilities import Agent, ReplyCapability, ToolsCapability, SessionCapabilities
+from .capabilities import (
+    Agent,
+    ReplyCapability,
+    ToolsCapability,
+    SessionCapabilities,
+    CancellationCheck,
+    AgentInvocation,
+    TurnCapabilities,
+)
 
 __all__ = [
     "errors",
@@ -17,4 +25,7 @@ __all__ = [
     "ReplyCapability",
     "ToolsCapability",
     "SessionCapabilities",
+    "CancellationCheck",
+    "AgentInvocation",
+    "TurnCapabilities",
 ]

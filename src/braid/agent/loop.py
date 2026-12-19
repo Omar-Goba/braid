@@ -6,7 +6,7 @@ from braid.conversation import State, Reply, transitions, state as history
 from braid.fp import Result, Step, Done, result, trampoline, Ok, Bounce
 from braid.tools import ToolCallResult
 from .errors import AgentError, AgentErrorKind
-from .capabilities import ToolsCapability, SessionCapabilities, Agent
+from .capabilities import ToolsCapability, SessionCapabilities, Agent, TurnCapabilities
 from . import errors
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
@@ -48,6 +48,7 @@ def process_reply(
 
 def run_turn(
     session_capabilities: SessionCapabilities,
+    turn_capabilities: TurnCapabilities,
     state: State,
     prompt: str,
 ) -> Result[State, AgentError]:
@@ -57,6 +58,8 @@ def run_turn(
         session_capabilities (SessionCapabilities): The capabilities for the current
             session, including the ability to request replies from the LLM and execute
             tool calls.
+        turn_capabilities (TurnCapabilities): The capabilities for the current turn,
+            including the ability to check for cancellation.
         state (State): The current state of the conversation.
         prompt (str): The prompt to send to the LLM.
     Returns:

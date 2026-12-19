@@ -10,13 +10,20 @@ from braid.fp import Result
 from .errors import AgentError
 
 ### ~~~ TYPE DEFINITION ~~~ ###
+## Session invariant capabilities ##
 type ReplyCapability = Callable[[State], Result[Reply, LLMError]]
 
 type ToolsCapability = Callable[[Sequence[ToolCall]], tuple[ToolCallResult, ...]]
 
-type Agent = Callable[[State, str], Result[State, AgentError]]
+type Agent = Callable[[TurnCapabilities, State, str], Result[State, AgentError]]
+
+## Turn invariant capabilities ##
+type CancellationCheck = Callable[[], bool]
+
+type AgentInvocation = Callable[[], Result[State, AgentError]]
 
 
+## Product types for capabilities ##
 @dataclass(frozen=True, slots=True)
 class SessionCapabilities:
     """
@@ -26,6 +33,16 @@ class SessionCapabilities:
 
     request_reply: ReplyCapability
     execute_tools: ToolsCapability
+
+
+@dataclass(frozen=True, slots=True)
+class TurnCapabilities:
+    """
+    This is a product type that represents the capabilities that are invariant for the
+    duration of a turn.
+    """
+
+    is_cancelled: CancellationCheck
 
 
 if __name__ == "__main__":

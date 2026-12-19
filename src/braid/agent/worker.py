@@ -6,7 +6,7 @@ from queue import Queue
 from .errors import AgentError, AgentErrorKind
 from braid.conversation import State
 from braid.fp import Result, Ok
-from .capabilities import Agent
+from .capabilities import AgentInvocation
 from . import errors
 
 ### ~~~ TYPE DEFINITION ~~~ ###
@@ -14,18 +14,15 @@ from . import errors
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def _run_turn(
-    state: State,
-    prompt: str,
-    agent: Agent,
+def _execute_turn(
+    agent_invocation: AgentInvocation,
     responses: Queue[Result[State, AgentError]],
 ) -> None:
     """
     Run the LLM request and send its result to the terminal owner.
     Args:
-        state (State): The current state of the conversation.
-        prompt (str): The user's prompt.
-        agent (Agent): The agent that will handle the request.
+        agent_invocation (AgentInvocation): A Thunk representing a single prepared agent
+        invocation for one single turn.
         responses (Queue): The queue receiving the request outcome.
     Returns:
         None
@@ -33,7 +30,7 @@ def _run_turn(
         Calls the LLM and sends an outcome through the queue.
     """
     try:
-        responses.put(agent(state, prompt))
+        responses.put(agent_invocation())
     except BaseException as e:
         responses.put(
             errors.create_agent_error(
@@ -44,7 +41,7 @@ def _run_turn(
 
 
 def start_turn(
-    state: State, prompt: str, agent: Agent
+    agent_invocation: AgentInvocation,
 ) -> Result[Queue[Result[State, AgentError]], AgentError]:
     """
     Starts a background thread that performs the request to the LLM and returns a queue
@@ -62,8 +59,8 @@ def start_turn(
     responses: Queue[Result[State, AgentError]] = Queue(maxsize=1)
     try:
         Thread(
-            target=_run_turn,
-            args=(state, prompt, agent, responses),
+            target=_execute_turn,
+            args=(agent_invocation, responses),
             daemon=True,
         ).start()
     except Exception as e:
