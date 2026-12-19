@@ -12,6 +12,7 @@ class AgentErrorKind(Enum):
     LLM_FAILURE = "llm_failure"
     MAX_TOOL_ITERATIONS = "max_tool_iterations"
     UNEXPECTED_FAILURE = "unexpected_failure"
+    CANCELLATION = "cancellation"
 
 
 @dataclass(frozen=True, slots=True)

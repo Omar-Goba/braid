@@ -81,19 +81,37 @@ def run_turn(
             Step[Result[State, AgentError]]: A Step object containing either a new State
                 object or an AgentError object.
         """
-        ### 2.0. base case check [max tool iterations] (pure) ###
-        if remaining <= 0:
+        ### base case check [turn cancelled] before llm request (impure) ###
+        if turn_capabilities.is_cancelled():
             return Done(
                 errors.create_agent_error(
-                    kind=AgentErrorKind.MAX_TOOL_ITERATIONS,
-                    message=f"Maximum tool iterations ({MAX_TOOL_ITER}) reached.",
+                    AgentErrorKind.CANCELLATION,
+                    "Turn cancelled by user.",
                 )
             )
 
-        ### 2.1. make the request to the LLM (impure) ###
+        ### base case check [max tool iterations] (pure) ###
+        if remaining <= 0:
+            return Done(
+                errors.create_agent_error(
+                    AgentErrorKind.MAX_TOOL_ITERATIONS,
+                    f"Maximum tool iterations ({MAX_TOOL_ITER}) reached.",
+                )
+            )
+
+        ### make the request to the LLM (impure) ###
         reply_result = session_capabilities.request_reply(current_state)
 
-        ### 2.2. base case check [error on reply] (pure) ###
+        ### base case check [turn cancelled] before tool execution (impure) ###
+        if turn_capabilities.is_cancelled():
+            return Done(
+                errors.create_agent_error(
+                    AgentErrorKind.CANCELLATION,
+                    "Turn cancelled by user.",
+                )
+            )
+
+        ### base case check [error on reply] (pure) ###
         if not result.is_ok(reply_result):
             cause = reply_result.error
             return Done(
@@ -103,15 +121,14 @@ def run_turn(
                     cause=cause,
                 )
             )
-
         reply = reply_result.value
 
-        ### 2.3. process the reply (impure) ###
+        ### 2.2. process the reply (impure) ###
         new_state = process_reply(
             current_state, session_capabilities.execute_tools, reply
         )
 
-        ### 2.4. base case check [no tool calls] (pure) ###
+        ### 2.2. base case check [no tool calls] (pure) ###
         if len(reply.tools) == 0:
             return Done(Ok(new_state))
 

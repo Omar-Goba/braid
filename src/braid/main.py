@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from sys import stderr, stdout
 from functools import partial
+from threading import Event
 from queue import Empty
 
 
@@ -90,7 +91,8 @@ def main_loop(
             return drawn
 
         ### create the agent invocation thunk ###
-        is_cancelled: CancellationCheck = lambda: False
+        cancellation_event = Event()
+        is_cancelled: CancellationCheck = cancellation_event.is_set
         turn_capabilities = TurnCapabilities(is_cancelled=is_cancelled)
         agent_invocation: AgentInvocation = partial(
             agent,
