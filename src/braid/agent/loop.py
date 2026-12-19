@@ -6,7 +6,7 @@ from braid.conversation import State, Reply, transitions, state as history
 from braid.fp import Result, Step, Done, result, trampoline, Ok, Bounce
 from braid.tools import ToolCallResult
 from .errors import AgentError, AgentErrorKind
-from .capabilities import ToolsCapability, ReplyCapability, Agent
+from .capabilities import ToolsCapability, SessionCapabilities, Agent
 from . import errors
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
@@ -47,17 +47,16 @@ def process_reply(
 
 
 def run_turn(
-    request_reply: ReplyCapability,
-    execute_tools: ToolsCapability,
+    session_capabilities: SessionCapabilities,
     state: State,
     prompt: str,
 ) -> Result[State, AgentError]:
     """
     Calls the LLM with the given prompt and creates a new state and returns it.
     Args:
-        request_reply (ReplyCapability): The capability to send a prompt to the LLM
-            and receive a reply.
-        execute_tools (ToolsCapability): The capability to execute tool calls.
+        session_capabilities (SessionCapabilities): The capabilities for the current
+            session, including the ability to request replies from the LLM and execute
+            tool calls.
         state (State): The current state of the conversation.
         prompt (str): The prompt to send to the LLM.
     Returns:
@@ -89,7 +88,7 @@ def run_turn(
             )
 
         ### 2.1. make the request to the LLM (impure) ###
-        reply_result = request_reply(current_state)
+        reply_result = session_capabilities.request_reply(current_state)
 
         ### 2.2. base case check [error on reply] (pure) ###
         if not result.is_ok(reply_result):
@@ -105,7 +104,9 @@ def run_turn(
         reply = reply_result.value
 
         ### 2.3. process the reply (impure) ###
-        new_state = process_reply(current_state, execute_tools, reply)
+        new_state = process_reply(
+            current_state, session_capabilities.execute_tools, reply
+        )
 
         ### 2.4. base case check [no tool calls] (pure) ###
         if len(reply.tools) == 0:
@@ -117,26 +118,19 @@ def run_turn(
     return trampoline.run(_turn(pending_state, MAX_TOOL_ITER))
 
 
-def make_agent(
-    request_reply: ReplyCapability,
-    execute_tools: ToolsCapability,
-) -> Agent:
+def make_agent(session_capabilities: SessionCapabilities) -> Agent:
     """
     Creates an agent function that can be used to run a turn of conversation with the
     LLM.
     Args:
-        request_reply (ReplyCapability): The capability to send a prompt to the LLM
-            and receive a reply.
-        execute_tools (ToolsCapability): The capability to execute tool calls.
+        session_capabilities (SessionCapabilities): The capabilities for the current
+            session, including the ability to request replies from the LLM and execute
+            tool calls.
     Returns:
         Agent: A function that takes a State and a prompt string, and returns a Result
             containing either a new State or an AgentError.
     """
-    return partial(
-        run_turn,
-        request_reply,
-        execute_tools,
-    )
+    return partial(run_turn, session_capabilities)
 
 
 if __name__ == "__main__":

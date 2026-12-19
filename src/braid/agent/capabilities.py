@@ -1,5 +1,6 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.tools import ToolCall, ToolCallResult
@@ -14,6 +15,18 @@ type ReplyCapability = Callable[[State], Result[Reply, LLMError]]
 type ToolsCapability = Callable[[Sequence[ToolCall]], tuple[ToolCallResult, ...]]
 
 type Agent = Callable[[State, str], Result[State, AgentError]]
+
+
+@dataclass(frozen=True, slots=True)
+class SessionCapabilities:
+    """
+    This is a product type that represents the capabilities that are invariant for the
+    duration of a session.
+    """
+
+    request_reply: ReplyCapability
+    execute_tools: ToolsCapability
+
 
 if __name__ == "__main__":
     ...

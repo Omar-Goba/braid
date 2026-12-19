@@ -10,7 +10,14 @@ from braid.terminal import TerminalError, input as keyboard, output, screen
 from braid.startup import Resources, bootstrap as startup
 from braid.conversation import Role, State, state as history
 from braid.fp import result, Result, Ok
-from braid.agent import worker, loop, Agent, ReplyCapability, ToolsCapability
+from braid.agent import (
+    worker,
+    loop,
+    Agent,
+    ReplyCapability,
+    ToolsCapability,
+    SessionCapabilities,
+)
 from braid.terminal import TerminalAssets
 from braid.tools import execution
 from braid.llm import request
@@ -146,7 +153,11 @@ def run_session(resources: Resources) -> Result[None, TerminalError]:
             executor,
             resources.tools,
         )
-        agent: Agent = loop.make_agent(request_reply, execute_tools)
+        session_capabilities = SessionCapabilities(
+            request_reply=request_reply,
+            execute_tools=execute_tools,
+        )
+        agent: Agent = loop.make_agent(session_capabilities)
 
         ### partial the main loop with the current state and terminal assets ###
         run_chat = partial(
