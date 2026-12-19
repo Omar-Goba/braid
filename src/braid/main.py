@@ -78,15 +78,16 @@ def main_loop(
         display_state = history.append_message(state, user_input, Role.USER)
         throbber = terminal_assets.throbber
         frame_index = 0
-        status = throbber.frames[frame_index]
-        drawn = output.render_frame(
+        render_pending = partial(
+            output.render_frame,
             "",
             0,
             0,
             terminal_assets=terminal_assets,
             cur_state=display_state,
-            status=status,
         )
+        status = throbber.frames[frame_index]
+        drawn = render_pending(status=throbber.frames[frame_index])
         if not result.is_ok(drawn):
             return drawn
 
@@ -115,15 +116,7 @@ def main_loop(
                 break
             except Empty:
                 frame_index = (frame_index + 1) % len(throbber.frames)
-                status = throbber.frames[frame_index]
-                drawn = output.render_frame(
-                    "",
-                    0,
-                    0,
-                    terminal_assets=terminal_assets,
-                    cur_state=display_state,
-                    status=status,
-                )
+                drawn = render_pending(status=throbber.frames[frame_index])
                 if not result.is_ok(drawn):
                     return drawn
 
