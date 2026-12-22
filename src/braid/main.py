@@ -94,16 +94,8 @@ def main_loop(
         )
 
         ### prepare the throbber ###
-        frame_index = 0
-        render_pending = partial(
-            output.render_frame,
-            "",
-            0,
-            0,
-            terminal_assets=terminal_assets,
-            cur_state=display_state,
-        )
-        drawn = render_pending(status=throbber.frames[frame_index])
+        animate = output.make_animator(terminal_assets, display_state)
+        drawn = animate()
         if not result.is_ok(drawn):
             return Done(drawn)
 
@@ -125,7 +117,7 @@ def main_loop(
             return Bounce(lambda: _idle(current_state, status))
         responses = request_result.value
 
-        def _await_response(frame_index: int) -> Step[Result[None, TerminalError]]:
+        def _await_response() -> Step[Result[None, TerminalError]]:
             """"""
             try:
                 ### attempt to get the results ###
@@ -145,18 +137,17 @@ def main_loop(
                 return Bounce(lambda: _idle(new_state, ""))
             except Empty:
                 ### if we timed out, update the throbber and redraw the frame ###
-                frame_index = (frame_index + 1) % len(throbber.frames)
-                drawn = render_pending(status=throbber.frames[frame_index])
+                drawn = animate()
 
                 ### if for whatever reason we failed to draw, exit ###
                 if not result.is_ok(drawn):
                     return Done(drawn)
 
                 ### continue waiting for the response ###
-                return Bounce(lambda: _await_response(frame_index))
+                return Bounce(_await_response)
 
         ### transition to the response awaiting loop ###
-        return Bounce(lambda: _await_response(frame_index))
+        return Bounce(_await_response)
 
     return trampoline.run(_idle(state, ""))
 
