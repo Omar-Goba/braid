@@ -10,7 +10,7 @@ from queue import Empty
 from braid.terminal import TerminalError, input as keyboard, output, screen
 from braid.startup import Resources, bootstrap as startup
 from braid.conversation import Role, State, state as history
-from braid.fp import result, Result, Ok
+from braid.fp import result, Result, Ok, Step, Done, Bounce, trampoline
 from braid.agent import (
     worker,
     loop,
@@ -22,9 +22,12 @@ from braid.agent import (
     TurnCapabilities,
     AgentInvocation,
 )
+from braid.session import commands, Command, ControlCommand, Submit
 from braid.terminal import TerminalAssets
 from braid.tools import execution
 from braid.llm import request
+
+HELP_MESSAGE = "Commands: help, exit, quit | Scroll: Ctrl-K up, Ctrl-J down"
 
 
 def main_loop(
@@ -46,37 +49,51 @@ def main_loop(
         Result[int, TerminalError]: Exit code or a terminal error.
     """
     ### initialize the status message ###
-    status = ""
+    throbber = terminal_assets.throbber
 
-    ### the main loop baby ###
-    while True:
-        ### read an editable input without scrolling the conversation ###
+    def _idle(
+        current_state: State, current_status: str
+    ) -> Step[Result[None, TerminalError]]:
+        """"""
+        ### prepare a useful partial ###
         redraw = partial(
             output.render_frame,
             terminal_assets=terminal_assets,
-            cur_state=state,
-            status=status,
+            cur_state=current_state,
+            status=current_status,
         )
+        ### read an editable input without scrolling the conversation ###
         input_result = keyboard.read_input(redraw)
+
+        ### handle the result of the input read ###
         if not result.is_ok(input_result):
-            return input_result
+            return Done(input_result)
         user_input = input_result.value
-        if user_input is None:
-            break
-        status = ""
 
-        ### check for special command ###
-        if user_input.lower() in ["exit", "quit"]:
-            break
-        elif user_input.lower() in ["help", "?"]:
-            status = "Commands: help, exit, quit | Scroll: Ctrl-K up, Ctrl-J down"
-            continue
-        elif not user_input.strip():
-            continue
+        ### parse and check for special commands ###
+        parsed_command: Command = commands.parse_command(user_input)
+        match parsed_command:
+            case ControlCommand.Quit:
+                return Done(Ok(None))
+            case ControlCommand.Help:
+                return Bounce(lambda: _idle(current_state, HELP_MESSAGE))
+            case ControlCommand.Ignore:
+                return Bounce(lambda: _idle(current_state, ""))
+            case Submit(prompt=prompt):
+                return Bounce(lambda: _busy(current_state, prompt))
 
-        ### clear the input and show the pending message ###
-        display_state = history.append_message(state, user_input, Role.USER)
-        throbber = terminal_assets.throbber
+    def _busy(
+        current_state: State, user_input: str
+    ) -> Step[Result[None, TerminalError]]:
+        """"""
+        ### capture the user input in the conversation history ###
+        display_state = history.append_message(
+            current_state,
+            user_input,
+            Role.USER,
+        )
+
+        ### prepare the throbber ###
         frame_index = 0
         render_pending = partial(
             output.render_frame,
@@ -86,10 +103,9 @@ def main_loop(
             terminal_assets=terminal_assets,
             cur_state=display_state,
         )
-        status = throbber.frames[frame_index]
         drawn = render_pending(status=throbber.frames[frame_index])
         if not result.is_ok(drawn):
-            return drawn
+            return Done(drawn)
 
         ### create the agent invocation thunk ###
         cancellation_event = Event()
@@ -98,7 +114,7 @@ def main_loop(
         agent_invocation: AgentInvocation = partial(
             agent,
             turn_capabilities,
-            state,
+            current_state,
             user_input,
         )
 
@@ -106,29 +122,43 @@ def main_loop(
         request_result = worker.start_turn(agent_invocation=agent_invocation)
         if not result.is_ok(request_result):
             status = f"Error: {request_result.error.message}"
-            continue
+            return Bounce(lambda: _idle(current_state, status))
         responses = request_result.value
 
-        ### animate until the model returns ###
-        while True:
+        def _await_response(frame_index: int) -> Step[Result[None, TerminalError]]:
+            """"""
             try:
+                ### attempt to get the results ###
                 outcome = responses.get(timeout=throbber.interval / 1000)
-                break
+
+                ### if we are not ok go back to idle with a status message ###
+                if not result.is_ok(outcome):
+                    return Bounce(
+                        lambda: _idle(
+                            current_state,
+                            f"Error: {outcome.error.message}",
+                        )
+                    )
+
+                ### if we are ok go back to idle with the new state ###
+                new_state = outcome.value
+                return Bounce(lambda: _idle(new_state, ""))
             except Empty:
+                ### if we timed out, update the throbber and redraw the frame ###
                 frame_index = (frame_index + 1) % len(throbber.frames)
                 drawn = render_pending(status=throbber.frames[frame_index])
+
+                ### if for whatever reason we failed to draw, exit ###
                 if not result.is_ok(drawn):
-                    return drawn
+                    return Done(drawn)
 
-        ### handle the result ###
-        if not result.is_ok(outcome):
-            error = outcome.error
-            status = f"Error: {error.message}"
-            continue
-        state = outcome.value
-        status = ""
+                ### continue waiting for the response ###
+                return Bounce(lambda: _await_response(frame_index))
 
-    return Ok(None)
+        ### transition to the response awaiting loop ###
+        return Bounce(lambda: _await_response(frame_index))
+
+    return trampoline.run(_idle(state, ""))
 
 
 def run_session(resources: Resources) -> Result[None, TerminalError]:
