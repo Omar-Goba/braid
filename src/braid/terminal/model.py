@@ -1,4 +1,5 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 
@@ -11,6 +12,7 @@ from braid.fp import Result
 
 ### ~~~ TYPE DEFINITIONS ~~~ ###
 TerminalSize = tuple[int, int]
+type InterruptConsumer = Callable[[], bool]
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,6 +258,7 @@ class Frame:
     cursor_column: int
     max_scroll: int
     effective_scroll: int
+
 
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_

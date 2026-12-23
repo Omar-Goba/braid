@@ -1,5 +1,7 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from collections.abc import Callable
+from signal import signal, SIGINT
+from types import FrameType
 from sys import stdin
 import termios
 import select
@@ -11,6 +13,7 @@ import os
 from .errors import TerminalError, TerminalErrorKind
 from braid.fp import result, Result, Ok
 from . import errors, screen
+from .model import InterruptConsumer
 
 
 ### ~~~ FUNCTIONS ~~~ ###
@@ -144,3 +147,48 @@ def read_input(
         return errors.create_terminal_error(
             TerminalErrorKind.IO_FAILURE, f"Terminal input failed: {e}"
         )
+
+
+def with_interrupts[T](action: Callable[[InterruptConsumer], T]) -> T:
+    """
+    Our own custom bracketing of a custom made regestered signal handler for SIGINT.
+    Args:
+        action (Callable[[InterruptConsumer], T]): A function that takes an
+        InterruptConsumer and returns a value of type T.
+    Returns:
+        T: The result of calling action with the InterruptConsumer.
+    """
+    ### create a private bool variable ###
+    interrupted = False
+
+    ### create the interrupt consumer using closure ###
+    def _consume_interrupt() -> bool:
+        """"""
+        ### declare interrupted as nonlocal so we can modify it inside the function ###
+        nonlocal interrupted
+
+        ### return early if interrupted is already False ###
+        if not interrupted:
+            return False
+
+        ### otherwise we need to reset interrupted to False and return True ###
+        interrupted = False
+
+        return True
+
+    ### create the interrupt setter ###
+    def _set_interrupt(signum: int, frame: FrameType | None) -> None:
+        """"""
+        nonlocal interrupted
+        interrupted = True
+
+    ### aquire the original signal handler for SIGINT ###
+    ### & register our own handler for SIGINT ###
+    original_handler = signal(SIGINT, _set_interrupt)
+
+    ### call action with the checker ###
+    try:
+        return action(_consume_interrupt)
+    finally:
+        ## Restore the original signal handler for SIGINT ##
+        signal(SIGINT, original_handler)

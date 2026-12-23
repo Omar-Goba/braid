@@ -7,6 +7,7 @@ from . import errors, layout, screen, input, output
 from .errors import TerminalError, TerminalErrorKind
 from .model import (
     TerminalSize,
+    InterruptConsumer,
     Buffer,
     Size,
     Draft,
@@ -30,6 +31,7 @@ __all__ = [
     "Draft",
     "Frame",
     "Insert",
+    "InterruptConsumer",
     "Key",
     "KeyCode",
     "Pending",
