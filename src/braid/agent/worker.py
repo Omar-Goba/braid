@@ -1,6 +1,7 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from queue import Queue, Empty
 from threading import Thread
+from typing import Callable
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .errors import AgentError, AgentErrorKind
@@ -74,12 +75,17 @@ def start_turn(
 def poll(
     response: Queue[Result[State, AgentError]],
     timeout: float,
+    request_cancellation: Callable[[], None],
 ) -> Result[State, AgentError] | None:
     """
-    Polls the response queue for a result, waiting up to the specified timeout.
+    Polls the response queue for a result, waiting up to the specified timeout. If the
+    timeout is reached, returns None. If a KeyboardInterrupt is received, it calls the
+    provided cancellation function and returns None.
     Args:
         response (Queue[Result[State, AgentError]]): The queue to poll for a result.
         timeout (int): The maximum time to wait for a result, in seconds.
+        request_cancellation (Callable[[], None]): A function to call if a
+        KeyboardInterrupt is received, to request cancellation of the ongoing operation.
     Returns:
         Result[State, AgentError] | None: The result from the queue, or None if the
         timeout was reached.
@@ -87,6 +93,9 @@ def poll(
     try:
         return response.get(timeout=timeout)
     except Empty:
+        return None
+    except KeyboardInterrupt:
+        request_cancellation()
         return None
 
 

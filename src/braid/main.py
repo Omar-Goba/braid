@@ -7,24 +7,28 @@ from threading import Event
 
 
 ### LOCAL IMPORTS ###
-from braid.terminal import TerminalError, input as keyboard, output, screen
-from braid.fp import result, Result, Ok, Step, Done, Bounce, trampoline
-from braid.conversation import Role, State, state as history
-from braid.startup import Resources, bootstrap as startup
 from braid.agent import (
     worker,
     loop,
     Agent,
-    ReplyCapability,
-    ToolsCapability,
     SessionCapabilities,
     CancellationCheck,
     TurnCapabilities,
     AgentInvocation,
     AgentError,
 )
+from braid.terminal import (
+    TerminalError,
+    TerminalAssets,
+    InterruptConsumer,
+    input as keyboard,
+    output,
+    screen,
+)
+from braid.fp import result, Result, Ok, Step, Done, Bounce, trampoline
 from braid.session import commands, Command, ControlCommand, Submit
-from braid.terminal import TerminalAssets
+from braid.conversation import Role, State, state as history
+from braid.startup import Resources, bootstrap as startup
 from braid.tools import execution
 from braid.llm import request
 
@@ -32,6 +36,7 @@ HELP_MESSAGE = "Commands: help, exit, quit | Scroll: Ctrl-K up, Ctrl-J down"
 
 
 def main_loop(
+    consume_interrupt: InterruptConsumer,
     state: State,
     terminal_assets: TerminalAssets,
     agent: Agent,
@@ -125,14 +130,21 @@ def main_loop(
             Role.USER,
         )
 
+        ### create a cancellation event for the LLM request ###
+        cancellation_event = Event()
+
         ### prepare the throbber ###
-        animate = output.make_animator(terminal_assets, display_state)
+        animate = output.make_animator(
+            terminal_assets,
+            display_state,
+            cancellation_event.set,
+        )
         drawn = animate()
         if not result.is_ok(drawn):
             return Done(drawn)
 
         ### create the agent invocation thunk ###
-        is_cancelled: CancellationCheck = Event().is_set
+        is_cancelled: CancellationCheck = cancellation_event.is_set
         turn_capabilities = TurnCapabilities(is_cancelled=is_cancelled)
         agent_invocation: AgentInvocation = partial(
             agent,
@@ -149,7 +161,7 @@ def main_loop(
         responses = launch_result.value
 
         ### partially apply polling ###
-        poll = partial(worker.poll, responses, timeout)
+        poll = partial(worker.poll, responses, timeout, cancellation_event.set)
 
         ### transition to the response awaiting loop ###
         return Bounce(lambda: _busy(current_state, poll, animate))
@@ -216,19 +228,17 @@ def run_session(resources: Resources) -> Result[None, TerminalError]:
     ### introduce the executor context ###
     with ThreadPoolExecutor(max_workers=1) as executor:
         ### compose the agent and tools ###
-        request_reply: ReplyCapability = partial(
-            request.request_reply,
-            resources.tools,
-            resources.client,
-        )
-        execute_tools: ToolsCapability = partial(
-            execution.run_tool_calls_for_llm,
-            executor,
-            resources.tools,
-        )
         session_capabilities = SessionCapabilities(
-            request_reply=request_reply,
-            execute_tools=execute_tools,
+            request_reply=partial(
+                request.request_reply,
+                resources.tools,
+                resources.client,
+            ),
+            execute_tools=partial(
+                execution.run_tool_calls_for_llm,
+                executor,
+                resources.tools,
+            ),
         )
         agent: Agent = loop.make_agent(session_capabilities)
 
@@ -241,7 +251,7 @@ def run_session(resources: Resources) -> Result[None, TerminalError]:
         )
 
         ### run the terminal loop and return its result ###
-        return screen.with_alternate_screen(run_chat)
+        return screen.with_alternate_screen(lambda: keyboard.with_interrupts(run_chat))
 
 
 def main() -> int:
