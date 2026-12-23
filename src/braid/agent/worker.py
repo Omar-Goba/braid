@@ -1,6 +1,6 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
+from queue import Queue, Empty
 from threading import Thread
-from queue import Queue
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .errors import AgentError, AgentErrorKind
@@ -69,6 +69,25 @@ def start_turn(
             message=f"Unable to start model request: {e}",
         )
     return Ok(responses)
+
+
+def poll(
+    response: Queue[Result[State, AgentError]],
+    timeout: float,
+) -> Result[State, AgentError] | None:
+    """
+    Polls the response queue for a result, waiting up to the specified timeout.
+    Args:
+        response (Queue[Result[State, AgentError]]): The queue to poll for a result.
+        timeout (int): The maximum time to wait for a result, in seconds.
+    Returns:
+        Result[State, AgentError] | None: The result from the queue, or None if the
+        timeout was reached.
+    """
+    try:
+        return response.get(timeout=timeout)
+    except Empty:
+        return None
 
 
 if __name__ == "__main__":

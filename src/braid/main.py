@@ -1,16 +1,16 @@
 ### GLOBAL IMPORTS ###
 from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable
 from sys import stderr, stdout
 from functools import partial
 from threading import Event
-from queue import Empty
 
 
 ### LOCAL IMPORTS ###
 from braid.terminal import TerminalError, input as keyboard, output, screen
-from braid.startup import Resources, bootstrap as startup
-from braid.conversation import Role, State, state as history
 from braid.fp import result, Result, Ok, Step, Done, Bounce, trampoline
+from braid.conversation import Role, State, state as history
+from braid.startup import Resources, bootstrap as startup
 from braid.agent import (
     worker,
     loop,
@@ -21,6 +21,7 @@ from braid.agent import (
     CancellationCheck,
     TurnCapabilities,
     AgentInvocation,
+    AgentError,
 )
 from braid.session import commands, Command, ControlCommand, Submit
 from braid.terminal import TerminalAssets
@@ -36,25 +37,44 @@ def main_loop(
     agent: Agent,
 ) -> Result[None, TerminalError]:
     """
-    Main loop of the application.
-    1. Read user input
-    2. Check for special commands (help, exit, quit)
-    3. Make the call to the LLM
-    4. Handle the result
-    Args:
-        state (State): The current state of the conversation.
-        terminal_assets (TerminalAssets): The assets needed for rendering the terminal.
-        agent (Agent): The agent function that handles the conversation with the LLM.
-    Returns:
-        Result[int, TerminalError]: Exit code or a terminal error.
+      Main Loop FSM:
+      ┌────────── Help / Ignore ─────────┐
+      │                                  │
+      ▼                                  │
+    IDLE ──────► SUBMIT ──────► BUSY ◄───┼──┐
+      │             │             │      │  │
+      │             └── Failure ──┼──────┘  │
+      │                           │         │
+      │                           └─Timeout─┘
+      │
+      └── Quit ──► DONE
+      Args:
+          state (State): The current state of the conversation.
+          terminal_assets (TerminalAssets): The assets needed for rendering the terminal.
+          agent (Agent): The agent function that handles the conversation with the LLM.
+      Returns:
+          Result[int, TerminalError]: Exit code or a terminal error.
     """
     ### initialize the status message ###
     throbber = terminal_assets.throbber
+    timeout = throbber.interval / 1000
 
     def _idle(
         current_state: State, current_status: str
     ) -> Step[Result[None, TerminalError]]:
-        """"""
+        """
+        This function handles the idle state of the application, where it waits for user
+        input. It renders the current state of the conversation and reads user input.
+        It checks for special commands (help, quit, ignore) and transitions to the
+        appropriate state based on the user input. If the user submits a prompt, it
+        transitions to the submit state to handle the prompt.
+        Args:
+            current_state (State): The current state of the conversation.
+            current_status (str): The current status message to display.
+        Returns:
+            Step[Result[None, TerminalError]]: A Step object that either continues the
+                idle state, transitions to the submit state, or returns an error.
+        """
         ### prepare a useful partial ###
         redraw = partial(
             output.render_frame,
@@ -80,12 +100,24 @@ def main_loop(
             case ControlCommand.Ignore:
                 return Bounce(lambda: _idle(current_state, ""))
             case Submit(prompt=prompt):
-                return Bounce(lambda: _busy(current_state, prompt))
+                return Bounce(lambda: _submit(current_state, prompt))
 
-    def _busy(
+    def _submit(
         current_state: State, user_input: str
     ) -> Step[Result[None, TerminalError]]:
-        """"""
+        """
+        This function handles the submit state of the application, where it processes
+        the user's input and prepares to send it to the LLM. It captures the user input
+        in the conversation history, prepares the throbber animation, and creates a
+        thunk for the agent invocation. It then starts the LLM request in a background
+        thread and transitions to the busy state to await the response.
+        Args:
+            current_state (State): The current state of the conversation.
+            user_input (str): The user's input to be sent to the LLM.
+        Returns:
+            Step[Result[None, TerminalError]]: A Step object that either continues the
+                submit state, transitions to the busy state, or returns an error.
+        """
         ### capture the user input in the conversation history ###
         display_state = history.append_message(
             current_state,
@@ -100,8 +132,7 @@ def main_loop(
             return Done(drawn)
 
         ### create the agent invocation thunk ###
-        cancellation_event = Event()
-        is_cancelled: CancellationCheck = cancellation_event.is_set
+        is_cancelled: CancellationCheck = Event().is_set
         turn_capabilities = TurnCapabilities(is_cancelled=is_cancelled)
         agent_invocation: AgentInvocation = partial(
             agent,
@@ -111,43 +142,60 @@ def main_loop(
         )
 
         ### run the model call without letting the worker write to the terminal ###
-        request_result = worker.start_turn(agent_invocation=agent_invocation)
-        if not result.is_ok(request_result):
-            status = f"Error: {request_result.error.message}"
+        launch_result = worker.start_turn(agent_invocation=agent_invocation)
+        if not result.is_ok(launch_result):
+            status = f"Error: {launch_result.error.message}"
             return Bounce(lambda: _idle(current_state, status))
-        responses = request_result.value
+        responses = launch_result.value
 
-        def _await_response() -> Step[Result[None, TerminalError]]:
-            """"""
-            try:
-                ### attempt to get the results ###
-                outcome = responses.get(timeout=throbber.interval / 1000)
-
-                ### if we are not ok go back to idle with a status message ###
-                if not result.is_ok(outcome):
-                    return Bounce(
-                        lambda: _idle(
-                            current_state,
-                            f"Error: {outcome.error.message}",
-                        )
-                    )
-
-                ### if we are ok go back to idle with the new state ###
-                new_state = outcome.value
-                return Bounce(lambda: _idle(new_state, ""))
-            except Empty:
-                ### if we timed out, update the throbber and redraw the frame ###
-                drawn = animate()
-
-                ### if for whatever reason we failed to draw, exit ###
-                if not result.is_ok(drawn):
-                    return Done(drawn)
-
-                ### continue waiting for the response ###
-                return Bounce(_await_response)
+        ### partially apply polling ###
+        poll = partial(worker.poll, responses, timeout)
 
         ### transition to the response awaiting loop ###
-        return Bounce(_await_response)
+        return Bounce(lambda: _busy(current_state, poll, animate))
+
+    def _busy(
+        current_state: State,
+        poll: Callable[[], Result[State, AgentError] | None],
+        animate: Callable[[], Result[int, TerminalError]],
+    ) -> Step[Result[None, TerminalError]]:
+        """
+        This function handles the busy state of the application, where it waits for the
+        LLM response. It polls for the result of the LLM request and animates the
+        throbber while waiting. If the LLM response is received, it transitions back to
+        the idle state with the updated conversation state. If an error occurs during
+        polling or animation, it transitions back to the idle state with an error
+        message.
+        Args:
+            current_state (State): The current state of the conversation.
+            poll (Callable[[], Result[State, AgentError] | None]): A function that polls
+                for the LLM response.
+            animate (Callable[[], Result[int, TerminalError]]): A function that animates
+                the throbber while waiting for the LLM response.
+        Returns:
+            Step[Result[None, TerminalError]]: A Step object that either continues the
+                busy state, transitions to the idle state with an updated conversation
+                state, or returns an error.
+        """
+        outcome = poll()
+
+        if outcome is None:
+            animate_result = animate()
+
+            if not result.is_ok(animate_result):
+                return Done(animate_result)
+
+            return Bounce(lambda: _busy(current_state, poll, animate))
+
+        if not result.is_ok(outcome):
+            return Bounce(
+                lambda: _idle(
+                    current_state,
+                    f"Error: {outcome.error.message}",
+                )
+            )
+
+        return Bounce(lambda: _idle(outcome.value, ""))
 
     return trampoline.run(_idle(state, ""))
 
