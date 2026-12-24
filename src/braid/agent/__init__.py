@@ -14,6 +14,7 @@ from .capabilities import (
     AgentInvocation,
     TurnCapabilities,
 )
+from .worker import WorkerHandle
 
 __all__ = [
     "errors",
@@ -28,4 +29,5 @@ __all__ = [
     "CancellationCheck",
     "AgentInvocation",
     "TurnCapabilities",
+    "WorkerHandle",
 ]
