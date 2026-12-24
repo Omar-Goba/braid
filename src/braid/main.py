@@ -142,7 +142,6 @@ def main_loop(
         animate = output.make_animator(
             terminal_assets,
             display_state,
-            cancellation_event.set,
         )
         drawn = animate()
         if not result.is_ok(drawn):
@@ -166,7 +165,7 @@ def main_loop(
         responses = launch_result.value
 
         ### partially apply polling ###
-        poll = partial(worker.poll, responses, timeout, cancellation_event.set)
+        poll = partial(worker.poll, responses, timeout)
 
         ### transition to the response awaiting loop ###
         return Bounce(

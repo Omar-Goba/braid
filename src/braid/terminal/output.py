@@ -120,7 +120,6 @@ def render_frame(
 def make_animator(
     terminal_assets: TerminalAssets,
     cur_state: State,
-    request_cancellation: Callable[[], None],
 ) -> Callable[[], Result[int, TerminalError]]:
     """
     Create an animator function that cycles through throbber frames and renders the
@@ -155,11 +154,7 @@ def make_animator(
         Returns:
             Result[int, TerminalError]: The maximum scroll offset or a terminal error.
         """
-        try:
-            frame = next(spinner)
-            return render_pending(status=frame)
-        except KeyboardInterrupt:
-            request_cancellation()
-            return Ok(0)
+        frame = next(spinner)
+        return render_pending(status=frame)
 
     return animate
