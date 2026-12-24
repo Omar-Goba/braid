@@ -15,7 +15,7 @@ from . import errors
 ### ~~~ TYPE DEFINITION ~~~ ###
 @dataclass(frozen=True, slots=True)
 class WorkerHandle[T, E]:
-    poll: Callable[[float], Result[T, U] | None]
+    poll: Callable[[float], Result[T, E] | None]
     cancel: Callable[[], None]
     is_alive: Callable[[], bool]
     join: Callable[[float], None]
