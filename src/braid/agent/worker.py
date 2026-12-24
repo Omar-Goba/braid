@@ -49,6 +49,26 @@ def _execute_turn(
         )
 
 
+def poll(
+    response: Queue[Result[State, AgentError]],
+    timeout: float,
+) -> Result[State, AgentError] | None:
+    """
+    Wait for the worker's response until the timeout expires.
+    Args:
+        response (Queue[Result[State, AgentError]]): The queue to poll for a result.
+        timeout (float): The maximum time to wait for a result, in seconds.
+    Returns:
+        Result[State, AgentError] | None: The worker's result or None on timeout.
+    Effect:
+        Removes the result from the queue when one is available.
+    """
+    try:
+        return response.get(timeout=timeout)
+    except Empty:
+        return None
+
+
 def start_turn(
     agent_invocation: AgentInvocation,
     request_cancellation: Callable[[], None],
@@ -59,8 +79,8 @@ def start_turn(
         agent (Agent): The agent that will handle the request.
         request_cancellation (Callable[[], None]): A function that cancels the request.
     Returns:
-        Result[Queue[Result[State, AgentError]], AgentError]: A queue for the request
-        result, or an error if the worker could not start.
+        Result[WorkerHandle[State, AgentError], AgentError]: A handle to the worker
+        thread or an error.
     Effect:
         Starts a background thread that performs the request.
     """
@@ -86,26 +106,6 @@ def start_turn(
             poll=_poll, cancel=request_cancellation, is_alive=_is_alive, join=_join
         )
     )
-
-
-def poll(
-    response: Queue[Result[State, AgentError]],
-    timeout: float,
-) -> Result[State, AgentError] | None:
-    """
-    Wait for the worker's response until the timeout expires.
-    Args:
-        response (Queue[Result[State, AgentError]]): The queue to poll for a result.
-        timeout (float): The maximum time to wait for a result, in seconds.
-    Returns:
-        Result[State, AgentError] | None: The worker's result or None on timeout.
-    Effect:
-        Removes the result from the queue when one is available.
-    """
-    try:
-        return response.get(timeout=timeout)
-    except Empty:
-        return None
 
 
 if __name__ == "__main__":
