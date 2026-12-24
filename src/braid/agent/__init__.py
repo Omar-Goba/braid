@@ -14,7 +14,7 @@ from .capabilities import (
     AgentInvocation,
     TurnCapabilities,
 )
-from .worker import WorkerHandle
+from .worker import WorkerHandle, WorkerLauncher
 
 __all__ = [
     "errors",
@@ -30,4 +30,5 @@ __all__ = [
     "AgentInvocation",
     "TurnCapabilities",
     "WorkerHandle",
+    "WorkerLauncher",
 ]
