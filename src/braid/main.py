@@ -157,7 +157,7 @@ def main_loop(
         )
 
         ### run the model call without letting the worker write to the terminal ###
-        launch_result = worker.start_turn(agent_invocation=agent_invocation)
+        launch_result = worker.start_turn(agent_invocation, cancellation_event.set)
         if not result.is_ok(launch_result):
             status = f"Error: {launch_result.error.message}"
             return Bounce(lambda: _idle(current_state, status))

@@ -1,6 +1,7 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from queue import Queue, Empty
 from threading import Thread
 
@@ -50,33 +51,41 @@ def _execute_turn(
 
 def start_turn(
     agent_invocation: AgentInvocation,
-) -> Result[Queue[Result[State, AgentError]], AgentError]:
+    request_cancellation: Callable[[], None],
+) -> Result[WorkerHandle[State, AgentError], AgentError]:
     """
-    Starts a background thread that performs the request to the LLM and returns a queue
-    that will receive the result of the request.
+    Construct a worker thread to handle the request and return a handle to it.
     Args:
-        state (State): The current state of the conversation.
-        prompt (str): The user's prompt.
         agent (Agent): The agent that will handle the request.
+        request_cancellation (Callable[[], None]): A function that cancels the request.
     Returns:
         Result[Queue[Result[State, AgentError]], AgentError]: A queue for the request
         result, or an error if the worker could not start.
     Effect:
         Starts a background thread that performs the request.
     """
+    ### construct the polling function ###
     responses: Queue[Result[State, AgentError]] = Queue(maxsize=1)
+    _poll = partial(poll, responses)
     try:
-        Thread(
+        thread = Thread(
             target=_execute_turn,
             args=(agent_invocation, responses),
             daemon=True,
-        ).start()
+        )
+        _is_alive = thread.is_alive
+        _join = thread.join
+        thread.start()
     except Exception as e:
         return errors.create_agent_error(
             kind=AgentErrorKind.UNEXPECTED_FAILURE,
             message=f"Unable to start model request: {e}",
         )
-    return Ok(responses)
+    return Ok(
+        WorkerHandle(
+            poll=_poll, cancel=request_cancellation, is_alive=_is_alive, join=_join
+        )
+    )
 
 
 def poll(
