@@ -10,7 +10,7 @@ from threading import Thread
 from .errors import AgentError, AgentErrorKind, create_agent_error
 from .capabilities import AgentInvocation
 from braid.conversation import State
-from braid.fp import Result, Ok
+from braid.fp import Result, Ok, result
 from . import errors
 
 
@@ -21,6 +21,15 @@ class WorkerHandle[T, E]:
     cancel: Callable[[], None]
     is_alive: Callable[[], bool]
     join: Callable[[float], None]
+
+
+type WorkerLauncher = Callable[
+    [
+        AgentInvocation,
+        Callable[[], None],
+    ],
+    Result[WorkerHandle[State, AgentError], AgentError],
+]
 
 
 ### ~~~ FUNCTIONS ~~~ ###
@@ -135,6 +144,34 @@ def stop_worker(
             message="Error: Worker thread did not terminate within the timeout.",
         )
     return Ok(None)
+
+
+def with_worker[T, E](
+    action: Callable[[WorkerLauncher], Result[T, E]],
+    timeout: float,
+) -> Result[T, E | AgentError]:
+    """"""
+    cleanup: Callable[[], Result[None, AgentError]] = lambda: Ok(None)
+    active_worker: WorkerHandle[State, AgentError] | None = None
+
+    def _launch_worker(
+        agent_invocation: AgentInvocation,
+        request_cancellation: Callable[[], None],
+    ) -> Result[WorkerHandle[State, AgentError], AgentError]:
+        """"""
+        nonlocal cleanup
+
+        handle_result = start_turn(agent_invocation, request_cancellation)
+
+        if result.is_ok(handle_result):
+            cleanup = partial(stop_worker, handle_result.value, timeout)
+
+        return handle_result
+
+    try:
+        action_result = action(_launch_worker)
+    finally:
+        cleanup_result = cleanup()
 
 
 if __name__ == "__main__":
