@@ -19,7 +19,12 @@ from . import errors, screen
 ### ~~~ FUNCTIONS ~~~ ###
 def _configure_terminal(fd: int) -> None:
     """
-    TODO doc string
+    Configure the terminal to read individual keystrokes.
+    Args:
+        fd (int): The file descriptor for the input terminal.
+    Effect:
+        Enters cbreak mode and preserves carriage returns so the input loop
+        can distinguish Enter from Ctrl-J.
     """
     tty.setcbreak(fd)
     input_mode = termios.tcgetattr(fd)
@@ -28,7 +33,15 @@ def _configure_terminal(fd: int) -> None:
 
 
 def _read_escape_sequence(fd: int) -> bytes:
-    """Read up to 16 more bytes and include the previously read Esc prefix."""
+    """
+    Read the rest of an escape sequence after receiving the Esc prefix.
+    Args:
+        fd (int): The file descriptor for the input terminal.
+    Returns:
+        bytes: The Esc prefix followed by the bytes read so far.
+    Effect:
+        Reads up to 16 additional bytes, waiting up to 30 ms for each byte.
+    """
     sequence = b""
     while len(sequence) < 16 and select.select([fd], [], [], 0.03)[0]:
         byte = os.read(fd, 1)
@@ -42,15 +55,20 @@ def _read_escape_sequence(fd: int) -> bytes:
 
 def _read_input(
     redraw: Callable[[str, int, int], Result[int, TerminalError]],
+    consume_interrupt: InterruptConsumer,
 ) -> Result[str | None, TerminalError]:
     """
     Read an editable input line without scrolling the terminal.
     Args:
-        redraw (Callable): Draws the input and scroll offset; returns the maximum offset.
+        redraw (Callable): Draws the input and returns the maximum scroll offset.
+        consume_interrupt (InterruptConsumer): Checks for a pending interrupt
+            and clears it before each poll.
     Returns:
-        Result[str | None, TerminalError]: Submitted input, None on exit, or an error.
+        Result[str | None, TerminalError]: The submitted line, None on exit
+            or interruption, or a terminal error.
     Effect:
-        Reads keys in cbreak mode; Ctrl-J and Ctrl-K scroll the transcript.
+        Reads keys in cbreak mode and redraws the input and transcript.
+        Restores the original terminal settings on exit.
     """
     ### aquire the file descriptor for stdin ###
     fd = stdin.fileno()
@@ -78,6 +96,10 @@ def _read_input(
 
         ### the loop to catch new strokes ###
         while True:
+            ### check for interruption and exit early ###
+            if consume_interrupt():
+                return Ok(None)
+
             ready, _, _ = select.select([fd], [], [], 0.1)
             if not ready:
                 size_result = screen.get_terminal_size()
@@ -151,8 +173,11 @@ def read_input(
     Read an editable line and report expected terminal failures as Results.
     Args:
         redraw (Callable): Draws the input and returns the maximum scroll offset.
+        consume_interrupt (InterruptConsumer): Reports and clears a pending
+            interrupt so the input loop can exit successfully.
     Returns:
-        Result[str | None, TerminalError]: Input, None on exit, or a terminal error.
+        Result[str | None, TerminalError]: The submitted line, None on exit
+            or interruption, or a terminal error.
     Effect:
         Reads keys and temporarily changes terminal mode.
     """
@@ -162,9 +187,7 @@ def read_input(
                 TerminalErrorKind.IO_FAILURE,
                 "Braid requires an interactive input terminal.",
             )
-        if consume_interrupt():
-            return Ok(None)
-        return _read_input(redraw)
+        return _read_input(redraw, consume_interrupt)
     except EOFError:
         return Ok(None)
     except (OSError, ValueError, termios.error) as e:
@@ -175,19 +198,22 @@ def read_input(
 
 def with_interrupts[T](action: Callable[[InterruptConsumer], T]) -> T:
     """
-    Our own custom bracketing of a custom made regestered signal handler for SIGINT.
+    Run an action with a temporary SIGINT handler.
     Args:
-        action (Callable[[InterruptConsumer], T]): A function that takes an
-        InterruptConsumer and returns a value of type T.
+        action (Callable[[InterruptConsumer], T]): The action to run with
+            the interrupt consumer.
     Returns:
-        T: The result of calling action with the InterruptConsumer.
+        T: The result of the action.
+    Effect:
+        Records SIGINT as a pending interrupt and restores the previous
+        handler when the action returns or raises an exception.
     """
     ### create a private bool variable ###
     interrupted = False
 
     ### create the interrupt consumer using closure ###
     def _consume_interrupt() -> bool:
-        """"""
+        """Return True once for any interrupts received since the last check."""
         ### declare interrupted as nonlocal so we can modify it inside the function ###
         nonlocal interrupted
 
@@ -202,7 +228,7 @@ def with_interrupts[T](action: Callable[[InterruptConsumer], T]) -> T:
 
     ### create the interrupt setter ###
     def _set_interrupt(signum: int, frame: FrameType | None) -> None:
-        """"""
+        """Mark an interrupt as pending when the terminal sends SIGINT."""
         nonlocal interrupted
         interrupted = True
 
