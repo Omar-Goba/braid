@@ -55,7 +55,7 @@ def main_loop(
       └── Quit ──► DONE
       Args:
           consume_interrupt (InterruptConsumer): Check for and clear a pending
-              interrupt while reading input, before submission, and before
+              interrupt while reading input, before submission, and after
               each worker poll.
           state (State): The current state of the conversation.
           terminal_assets (TerminalAssets): The assets needed for rendering the terminal.
@@ -181,8 +181,8 @@ def main_loop(
     ) -> Step[Result[None, TerminalError]]:
         """
         Poll the worker and advance the throbber while waiting for a response.
-        If an interrupt is pending before polling, request cancellation and
-        return to idle with the original conversation without waiting for the worker.
+        If an interrupt is pending after polling, request cancellation and
+        return to idle with the original conversation even if a result is ready.
         Args:
             current_state (State): The current state of the conversation.
             poll (Callable): Return the worker outcome or None on timeout.
@@ -192,6 +192,9 @@ def main_loop(
             Step[Result[None, TerminalError]]: Stay busy on timeout, return to
                 idle on interruption or a worker outcome, or finish on a terminal error.
         """
+        ### poll the results if ready ###
+        outcome = poll()
+
         ### check for interruptions ###
         if consume_interrupt():
             ## request cancellation ##
@@ -199,8 +202,6 @@ def main_loop(
 
             ## transition back to the idle state ##
             return Bounce(lambda: _idle(current_state, ""))
-
-        outcome = poll()
 
         if outcome is None:
             animate_result = animate()
