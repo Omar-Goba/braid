@@ -54,11 +54,13 @@ def main_loop(
       │
       └── Quit ──► DONE
       Args:
+          consume_interrupt (InterruptConsumer): Check for and clear a pending
+              interrupt while reading input and before preparing a submission.
           state (State): The current state of the conversation.
           terminal_assets (TerminalAssets): The assets needed for rendering the terminal.
           agent (Agent): The agent function that handles the conversation with the LLM.
       Returns:
-          Result[int, TerminalError]: Exit code or a terminal error.
+          Result[None, TerminalError]: None on quit or interruption, or a terminal error.
     """
     ### initialize the status message ###
     throbber = terminal_assets.throbber
@@ -111,18 +113,19 @@ def main_loop(
         current_state: State, user_input: str
     ) -> Step[Result[None, TerminalError]]:
         """
-        This function handles the submit state of the application, where it processes
-        the user's input and prepares to send it to the LLM. It captures the user input
-        in the conversation history, prepares the throbber animation, and creates a
-        thunk for the agent invocation. It then starts the LLM request in a background
-        thread and transitions to the busy state to await the response.
+        Exit successfully if an interrupt is pending when submission begins.
+        Otherwise, display the prompt and start the agent in a background thread.
         Args:
             current_state (State): The current state of the conversation.
             user_input (str): The user's input to be sent to the LLM.
         Returns:
-            Step[Result[None, TerminalError]]: A Step object that either continues the
-                submit state, transitions to the busy state, or returns an error.
+            Step[Result[None, TerminalError]]: Finish on interruption or a render
+                error, return to idle if launch fails, or enter the busy state.
         """
+        ### capture an interruption asap and escape ###
+        if consume_interrupt():
+            return Done(Ok(None))
+
         ### capture the user input in the conversation history ###
         display_state = history.append_message(
             current_state,
