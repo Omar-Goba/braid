@@ -88,7 +88,7 @@ def main_loop(
             status=current_status,
         )
         ### read an editable input without scrolling the conversation ###
-        input_result = keyboard.read_input(redraw)
+        input_result = keyboard.read_input(redraw, consume_interrupt)
 
         ### handle the result of the input read ###
         if not result.is_ok(input_result):
