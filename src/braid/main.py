@@ -16,6 +16,7 @@ from braid.agent import (
     TurnCapabilities,
     AgentInvocation,
     AgentError,
+    WorkerHandle,
 )
 from braid.terminal import (
     TerminalError,
@@ -157,25 +158,19 @@ def main_loop(
         )
 
         ### run the model call without letting the worker write to the terminal ###
-        launch_result = worker.start_turn(agent_invocation, cancellation_event.set)
-        if not result.is_ok(launch_result):
-            status = f"Error: {launch_result.error.message}"
+        handle_result = worker.start_turn(agent_invocation, cancellation_event.set)
+        if not result.is_ok(handle_result):
+            status = f"Error: {handle_result.error.message}"
             return Bounce(lambda: _idle(current_state, status))
-        responses = launch_result.value
-
-        ### partially apply polling ###
-        poll = partial(worker.poll, responses, timeout)
+        handle = handle_result.value
 
         ### transition to the response awaiting loop ###
-        return Bounce(
-            lambda: _busy(current_state, poll, animate, cancellation_event.set)
-        )
+        return Bounce(lambda: _busy(current_state, handle, animate))
 
     def _busy(
         current_state: State,
-        poll: Callable[[], Result[State, AgentError] | None],
+        handle: WorkerHandle[State, AgentError],
         animate: Callable[[], Result[int, TerminalError]],
-        request_cancellation: Callable[[], None],
     ) -> Step[Result[None, TerminalError]]:
         """
         Poll the worker and advance the throbber while waiting for a response.
@@ -184,21 +179,21 @@ def main_loop(
         result is ready.
         Args:
             current_state (State): The current state of the conversation.
-            poll (Callable): Return the worker outcome or None on timeout.
+            handle (WorkerHandle): The handle to the worker thread that is processing
+                                   the request.
             animate (Callable): Draw the next frame of the throbber.
-            request_cancellation (Callable): Request cancellation of the current turn.
         Returns:
             Step[Result[None, TerminalError]]: Stay busy on timeout, return to
                 idle on interruption or a worker outcome, or finish on a terminal error.
         """
         ### poll the results if ready ###
-        outcome = poll()
+        outcome = handle.poll(timeout)
 
         ### check for interruptions ###
         if consume_interrupt():
             if outcome is None:
-                request_cancellation()
-                return Bounce(lambda: _cancelling(current_state, poll, animate))
+                handle.cancel()
+                return Bounce(lambda: _cancelling(current_state, handle, animate))
             return Bounce(lambda: _idle(current_state, ""))
 
         if outcome is None:
@@ -207,9 +202,7 @@ def main_loop(
             if not result.is_ok(animate_result):
                 return Done(animate_result)
 
-            return Bounce(
-                lambda: _busy(current_state, poll, animate, request_cancellation)
-            )
+            return Bounce(lambda: _busy(current_state, handle, animate))
 
         if not result.is_ok(outcome):
             return Bounce(
@@ -223,7 +216,7 @@ def main_loop(
 
     def _cancelling(
         current_state: State,
-        poll: Callable[[], Result[State, AgentError] | None],
+        handle: WorkerHandle[State, AgentError],
         animate: Callable[[], Result[int, TerminalError]],
     ) -> Step[Result[None, TerminalError]]:
         """
@@ -232,14 +225,15 @@ def main_loop(
         original conversation even if a result is ready.
         Args:
             current_state (State): The current state of the conversation.
-            poll (Callable): Return the worker outcome or None on timeout.
+            handle (WorkerHandle): The handle to the worker thread that is processing
+                                   the request.
             animate (Callable): Draw the next frame of the throbber.
         Returns:
             Step[Result[None, TerminalError]]: Stay busy on timeout, return to
                 idle on interruption or a worker outcome, or finish on a terminal error.
         """
         ### poll the results if ready ###
-        outcome = poll()
+        outcome = handle.poll(timeout)
 
         ### consume any repeated interrupts ###
         _ = consume_interrupt()
@@ -251,7 +245,7 @@ def main_loop(
             if not result.is_ok(animate_result):
                 return Done(animate_result)
 
-            return Bounce(lambda: _cancelling(current_state, poll, animate))
+            return Bounce(lambda: _cancelling(current_state, handle, animate))
 
         return Bounce(lambda: _idle(current_state, ""))
 
