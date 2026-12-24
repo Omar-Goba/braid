@@ -55,12 +55,14 @@ def main_loop(
       └── Quit ──► DONE
       Args:
           consume_interrupt (InterruptConsumer): Check for and clear a pending
-              interrupt while reading input and before preparing a submission.
+              interrupt while reading input, before submission, and before
+              each worker poll.
           state (State): The current state of the conversation.
           terminal_assets (TerminalAssets): The assets needed for rendering the terminal.
           agent (Agent): The agent function that handles the conversation with the LLM.
       Returns:
-          Result[None, TerminalError]: None on quit or interruption, or a terminal error.
+          Result[None, TerminalError]: None on quit or interruption in idle,
+              or a terminal error.
     """
     ### initialize the status message ###
     throbber = terminal_assets.throbber
@@ -113,18 +115,18 @@ def main_loop(
         current_state: State, user_input: str
     ) -> Step[Result[None, TerminalError]]:
         """
-        Exit successfully if an interrupt is pending when submission begins.
+        Return to idle if an interrupt is pending when submission begins.
         Otherwise, display the prompt and start the agent in a background thread.
         Args:
             current_state (State): The current state of the conversation.
             user_input (str): The user's input to be sent to the LLM.
         Returns:
-            Step[Result[None, TerminalError]]: Finish on interruption or a render
-                error, return to idle if launch fails, or enter the busy state.
+            Step[Result[None, TerminalError]]: Return to idle on interruption or
+                launch failure, finish on a render error, or enter the busy state.
         """
-        ### capture an interruption asap and escape ###
+        ### capture an interruption asap and go back to idle ###
         if consume_interrupt():
-            return Done(Ok(None))
+            return Bounce(lambda: _idle(current_state, ""))
 
         ### capture the user input in the conversation history ###
         display_state = history.append_message(
@@ -167,31 +169,37 @@ def main_loop(
         poll = partial(worker.poll, responses, timeout, cancellation_event.set)
 
         ### transition to the response awaiting loop ###
-        return Bounce(lambda: _busy(current_state, poll, animate))
+        return Bounce(
+            lambda: _busy(current_state, poll, animate, cancellation_event.set)
+        )
 
     def _busy(
         current_state: State,
         poll: Callable[[], Result[State, AgentError] | None],
         animate: Callable[[], Result[int, TerminalError]],
+        request_cancellation: Callable[[], None],
     ) -> Step[Result[None, TerminalError]]:
         """
-        This function handles the busy state of the application, where it waits for the
-        LLM response. It polls for the result of the LLM request and animates the
-        throbber while waiting. If the LLM response is received, it transitions back to
-        the idle state with the updated conversation state. If an error occurs during
-        polling or animation, it transitions back to the idle state with an error
-        message.
+        Poll the worker and advance the throbber while waiting for a response.
+        If an interrupt is pending before polling, request cancellation and
+        return to idle with the original conversation without waiting for the worker.
         Args:
             current_state (State): The current state of the conversation.
-            poll (Callable[[], Result[State, AgentError] | None]): A function that polls
-                for the LLM response.
-            animate (Callable[[], Result[int, TerminalError]]): A function that animates
-                the throbber while waiting for the LLM response.
+            poll (Callable): Return the worker outcome or None on timeout.
+            animate (Callable): Draw the next frame of the throbber.
+            request_cancellation (Callable): Request cancellation of the current turn.
         Returns:
-            Step[Result[None, TerminalError]]: A Step object that either continues the
-                busy state, transitions to the idle state with an updated conversation
-                state, or returns an error.
+            Step[Result[None, TerminalError]]: Stay busy on timeout, return to
+                idle on interruption or a worker outcome, or finish on a terminal error.
         """
+        ### check for interruptions ###
+        if consume_interrupt():
+            ## request cancellation ##
+            request_cancellation()
+
+            ## transition back to the idle state ##
+            return Bounce(lambda: _idle(current_state, ""))
+
         outcome = poll()
 
         if outcome is None:
@@ -200,7 +208,9 @@ def main_loop(
             if not result.is_ok(animate_result):
                 return Done(animate_result)
 
-            return Bounce(lambda: _busy(current_state, poll, animate))
+            return Bounce(
+                lambda: _busy(current_state, poll, animate, request_cancellation)
+            )
 
         if not result.is_ok(outcome):
             return Bounce(
