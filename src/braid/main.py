@@ -42,17 +42,16 @@ def main_loop(
     agent: Agent,
 ) -> Result[None, TerminalError]:
     """
-      Main Loop FSM:
-      ┌────────── Help / Ignore ─────────┐
-      │                                  │
-      ▼                                  │
-    IDLE ──────► SUBMIT ──────► BUSY ◄───┼──┐
-      │             │             │      │  │
-      │             └── Failure ──┼──────┘  │
-      │                           │         │
-      │                           └─Timeout─┘
-      │
-      └── Quit ──► DONE
+    Main Loop FSM:
+
+           quit / Ctrl-C          prompt                started
+        DONE ◄────────── IDLE ───────────────────► SUBMIT ──────► BUSY
+                          ▲                          │             │
+                          ├─ Ctrl-C / launch error ──┘             │
+                          ├─ Result ready ─────────────────────────┤
+                          │                                        │ Ctrl-C while
+                          │                                        ▼ pending
+                          └─ Discard result ────────────────── CANCELLING
       Args:
           consume_interrupt (InterruptConsumer): Check for and clear a pending
               interrupt while reading input, before submission, and after
@@ -181,7 +180,8 @@ def main_loop(
         """
         Poll the worker and advance the throbber while waiting for a response.
         If an interrupt is pending after polling, request cancellation and
-        return to idle with the original conversation even if a result is ready.
+        return to idle or canceling with the original conversation even if a
+        result is ready.
         Args:
             current_state (State): The current state of the conversation.
             poll (Callable): Return the worker outcome or None on timeout.
@@ -196,10 +196,9 @@ def main_loop(
 
         ### check for interruptions ###
         if consume_interrupt():
-            ## request cancellation ##
-            request_cancellation()
-
-            ## transition back to the idle state ##
+            if outcome is None:
+                request_cancellation()
+                return Bounce(lambda: _cancelling(current_state, poll, animate))
             return Bounce(lambda: _idle(current_state, ""))
 
         if outcome is None:
@@ -221,6 +220,40 @@ def main_loop(
             )
 
         return Bounce(lambda: _idle(outcome.value, ""))
+
+    def _cancelling(
+        current_state: State,
+        poll: Callable[[], Result[State, AgentError] | None],
+        animate: Callable[[], Result[int, TerminalError]],
+    ) -> Step[Result[None, TerminalError]]:
+        """
+        Poll the worker and advance the throbber while waiting for a response.
+        If an interrupt is pending after polling, return to idle or canceling with the
+        original conversation even if a result is ready.
+        Args:
+            current_state (State): The current state of the conversation.
+            poll (Callable): Return the worker outcome or None on timeout.
+            animate (Callable): Draw the next frame of the throbber.
+        Returns:
+            Step[Result[None, TerminalError]]: Stay busy on timeout, return to
+                idle on interruption or a worker outcome, or finish on a terminal error.
+        """
+        ### poll the results if ready ###
+        outcome = poll()
+
+        ### consume any repeated interrupts ###
+        _ = consume_interrupt()
+
+        ### if outcome is still pending animate ###
+        if outcome is None:
+            animate_result = animate()
+
+            if not result.is_ok(animate_result):
+                return Done(animate_result)
+
+            return Bounce(lambda: _cancelling(current_state, poll, animate))
+
+        return Bounce(lambda: _idle(current_state, ""))
 
     return trampoline.run(_idle(state, ""))
 
