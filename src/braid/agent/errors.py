@@ -13,6 +13,7 @@ class AgentErrorKind(Enum):
     MAX_TOOL_ITERATIONS = "max_tool_iterations"
     UNEXPECTED_FAILURE = "unexpected_failure"
     CANCELLATION = "cancellation"
+    SHUTDOWN_TIMEOUT = "shutdown_timeout"
 
 
 @dataclass(frozen=True, slots=True)

@@ -5,8 +5,9 @@ from functools import partial
 from queue import Queue, Empty
 from threading import Thread
 
+
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .errors import AgentError, AgentErrorKind
+from .errors import AgentError, AgentErrorKind, create_agent_error
 from .capabilities import AgentInvocation
 from braid.conversation import State
 from braid.fp import Result, Ok
@@ -106,6 +107,34 @@ def start_turn(
             poll=_poll, cancel=request_cancellation, is_alive=_is_alive, join=_join
         )
     )
+
+
+def stop_worker(
+    handle: WorkerHandle[State, AgentError], timeout: float
+) -> Result[None, AgentError]:
+    """
+    Stop the worker thread and wait for it to terminate.
+    Args:
+        handle (WorkerHandle[State, AgentError]): The handle to the worker thread.
+        timeout (float): The maximum time to wait for the thread to terminate, in seconds.
+    Returns:
+        Result[None, AgentError]: Ok(None) if the thread terminated successfully,
+        or an error if it did not terminate within the timeout.
+    """
+    ### check if worker thread is still alive ###
+    if handle.is_alive():
+        handle.cancel()
+
+    ### terminate the worker thread ###
+    handle.join(timeout)
+
+    ### check if its actually terminated or not ###
+    if handle.is_alive():
+        return create_agent_error(
+            kind=AgentErrorKind.SHUTDOWN_TIMEOUT,
+            message="Error: Worker thread did not terminate within the timeout.",
+        )
+    return Ok(None)
 
 
 if __name__ == "__main__":
