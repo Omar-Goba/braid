@@ -150,9 +150,21 @@ def with_worker[T, E](
     action: Callable[[WorkerLauncher], Result[T, E]],
     timeout: float,
 ) -> Result[T, E | AgentError]:
-    """"""
-    cleanup: Callable[[], Result[None, AgentError]] = lambda: Ok(None)
-    active_worker: WorkerHandle[State, AgentError] | None = None
+    """
+    Run an action with a worker thread that handles the request, ensuring that the
+    worker thread is properly cleaned up afterward.
+    Args:
+        action (Callable[[WorkerLauncher], Result[T, E]]): The action to run with the
+            worker thread.
+        timeout (float): The maximum time to wait for the worker thread to terminate,
+            in seconds.
+    Returns:
+        Result[T, E | AgentError]: The result of the action or an error if the worker
+            thread did not terminate within the timeout.
+    """
+
+    def cleanup() -> Result[None, AgentError]:
+        return Ok(None)
 
     def _launch_worker(
         agent_invocation: AgentInvocation,
@@ -172,6 +184,8 @@ def with_worker[T, E](
         action_result = action(_launch_worker)
     finally:
         cleanup_result = cleanup()
+
+    return result.then(cleanup_result, action_result)
 
 
 if __name__ == "__main__":
