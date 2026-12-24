@@ -1,16 +1,24 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
+from collections.abc import Callable
+from dataclasses import dataclass
 from queue import Queue, Empty
 from threading import Thread
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .errors import AgentError, AgentErrorKind
+from .capabilities import AgentInvocation
 from braid.conversation import State
 from braid.fp import Result, Ok
-from .capabilities import AgentInvocation
 from . import errors
 
+
 ### ~~~ TYPE DEFINITION ~~~ ###
-# None
+@dataclass(frozen=True, slots=True)
+class WorkerHandle[T, E]:
+    poll: Callable[[float], Result[T, U] | None]
+    cancel: Callable[[], None]
+    is_alive: Callable[[], bool]
+    join: Callable[[float], None]
 
 
 ### ~~~ FUNCTIONS ~~~ ###
