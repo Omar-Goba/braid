@@ -17,6 +17,7 @@ from braid.agent import (
     AgentInvocation,
     AgentError,
     WorkerHandle,
+    WorkerLauncher,
 )
 from braid.terminal import (
     TerminalError,
@@ -34,10 +35,13 @@ from braid.tools import execution
 from braid.llm import request
 
 HELP_MESSAGE = "Commands: help, exit, quit | Scroll: Ctrl-K up, Ctrl-J down"
+MAX_WORKER_THREADS = 1
+SHUTDOWN_TIMEOUT = 5.0
 
 
 def main_loop(
     consume_interrupt: InterruptConsumer,
+    launch_worker: WorkerLauncher,
     state: State,
     terminal_assets: TerminalAssets,
     agent: Agent,
@@ -158,7 +162,7 @@ def main_loop(
         )
 
         ### run the model call without letting the worker write to the terminal ###
-        handle_result = worker.start_turn(agent_invocation, cancellation_event.set)
+        handle_result = launch_worker(agent_invocation, cancellation_event.set)
         if not result.is_ok(handle_result):
             status = f"Error: {handle_result.error.message}"
             return Bounce(lambda: _idle(current_state, status))
@@ -252,7 +256,7 @@ def main_loop(
     return trampoline.run(_idle(state, ""))
 
 
-def run_session(resources: Resources) -> Result[None, TerminalError]:
+def run_session(resources: Resources) -> Result[None, TerminalError | AgentError]:
     """
     This function runs the interactive CLI session. It sets up the executor context,
     composes the agent and tools, and runs the terminal loop. It handles any errors that
@@ -266,7 +270,7 @@ def run_session(resources: Resources) -> Result[None, TerminalError]:
             (Err) with a TerminalError.
     """
     ### introduce the executor context ###
-    with ThreadPoolExecutor(max_workers=1) as executor:
+    with ThreadPoolExecutor(max_workers=MAX_WORKER_THREADS) as executor:
         ### compose the agent and tools ###
         session_capabilities = SessionCapabilities(
             request_reply=partial(
@@ -282,16 +286,25 @@ def run_session(resources: Resources) -> Result[None, TerminalError]:
         )
         agent: Agent = loop.make_agent(session_capabilities)
 
-        ### partial the main loop with the current state and terminal assets ###
-        run_chat = partial(
-            main_loop,
-            state=resources.state,
-            terminal_assets=resources.assets.terminal_assets,
-            agent=agent,
-        )
+        def run_terminal(
+            launch_worker: WorkerLauncher,
+        ) -> Result[None, TerminalError]:
+            """"""
+            ### partial the main loop with the current state and terminal assets ###
+            run_chat = partial(
+                main_loop,
+                launch_worker=launch_worker,
+                state=resources.state,
+                terminal_assets=resources.assets.terminal_assets,
+                agent=agent,
+            )
+            ### run the terminal loop and return its result ###
+            return screen.with_alternate_screen(
+                lambda: keyboard.with_interrupts(run_chat)
+            )
 
-        ### run the terminal loop and return its result ###
-        return screen.with_alternate_screen(lambda: keyboard.with_interrupts(run_chat))
+        ### run the terminal loop with a worker thread ###
+        return worker.with_worker(run_terminal, timeout=SHUTDOWN_TIMEOUT)
 
 
 def main() -> int:
@@ -314,7 +327,7 @@ def main() -> int:
 
     ### handle the result ###
     if not result.is_ok(session_result):
-        print(f"Terminal failed: {session_result.error.message}", file=stderr)
+        print(f"Session failed: {session_result.error.message}", file=stderr)
         return 1
 
     return 0
