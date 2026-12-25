@@ -28,7 +28,17 @@ type Command = ControlCommand | Submit
 
 ### ~~~ FUNCTIONS ~~~ ###
 def parse_command(line: str | None) -> Command:
-    """"""
+    """Recognize terminal commands while preserving the original prompt text.
+
+    Args:
+        line: Submitted input, or None when input ends or is interrupted.
+
+    Returns:
+        Quit for None, quit or exit. Help for help or a question mark. Ignore
+        for blank lines. Other input becomes a submission with its original
+        spacing and capitalization. Command matching ignores case and outer
+        whitespace.
+    """
     ### clean up the input line ###
     cleaned_line = line.strip().lower() if line else ""
 

@@ -16,21 +16,14 @@ from . import errors, registry
 
 ### ~~~ FUNCTIONS ~~~ ###
 def _run_tool_call(tool: Tool, tool_call: ToolCall) -> Result[Any, ToolError]:
-    """
-    Executes a tool call by invoking the corresponding function with the provided
-    arguments. The function is called with the arguments extracted from the tool's
-    declaration. If the function call is successful, the result is returned as an Ok
-    result. If an error occurs during the function call, a ToolError is returned.
+    """Invoke a registered tool with the arguments supplied by the model.
+
     Args:
-        tool (Tool): The Tool object containing the function to call and its
-            declaration.
-        tool_call (ToolCall): The ToolCall object containing the arguments for the
-            function call.
+        tool: Registered callable and its declaration.
+        tool_call: Requested call with decoded keyword arguments.
+
     Returns:
-        Result[Any, ToolError]: A Result object containing either the result of the
-            function call or a ToolError object if an error occurred.
-    Note:
-        This Function is INPURE
+        The tool's return value wrapped in Ok or an execution error in Err.
     """
     ### get the function and arguments from the tool and tool call ###
     func = tool.func
@@ -50,19 +43,15 @@ def _run_tool_call(tool: Tool, tool_call: ToolCall) -> Result[Any, ToolError]:
 def run_tool_call_for_llm(
     tool_call: ToolCall, tools_registry: list[Tool]
 ) -> ToolCallResult:
-    """
-    Executes a tool call for the LLM by finding the corresponding tool in the registry
-    and invoking the function with the provided arguments. The result of the tool
-    call is returned as a ToolCallResult object, which contains the call ID and the
-    result of the function call. If the tool is not found in the registry or if an
-    error occurs during the function call, a ToolError is returned in the result.
+    """Resolve and execute one call while preserving its identifier.
+
     Args:
-        tool_call (ToolCall): The ToolCall object containing the name of the tool to call
-            and the arguments for the function call.
-        tools_registry (list[Tool]): The list of available tools in the registry.
+        tool_call: Requested name, arguments and call ID.
+        tools_registry: Tools available to this session.
+
     Returns:
-        ToolCallResult: A ToolCallResult object containing the call ID and the result
-            of the function call, which is either an Ok result or a ToolError.
+        A ToolCallResult pairing the original ID with the tool output or a
+        lookup or execution error wrapped in Err.
     """
     ### find the tool in the registry ###
     tool_result = registry.find_tool(tool_call.name, tools_registry)
@@ -84,28 +73,20 @@ def run_tool_calls_for_llm(
     tools_registry: list[Tool],
     tool_calls: Sequence[ToolCall],
 ) -> tuple[ToolCallResult, ...]:
-    """
-    Executes multiple tool calls for the LLM concurrently using a ThreadPoolExecutor.
-    Each tool call is processed by finding the corresponding tool in the registry and
-    invoking the function with the provided arguments. The results of the tool calls
-    are returned as a tuple of ToolCallResult objects, which contain the call IDs and
-    the results of the function calls. If a tool is not found in the registry or if an
-    error occurs during a function call, a ToolError is returned in the corresponding
-    ToolCallResult.
+    """Submit a batch of calls and wait for its ordered results.
+
+    The executor controls concurrency. The current session uses one tool
+    worker, so calls run sequentially. This operation waits for the entire
+    batch and does not check the turn's cancellation event between calls.
+
     Args:
-        executor (ThreadPoolExecutor): The ThreadPoolExecutor used to execute the tool
-            calls concurrently.
-        tools_registry (list[Tool]): The list of available tools in the registry.
-        tool_calls (sequence[ToolCall]): A sequence of ToolCall objects containing the
-            names of the tools to call and the arguments for the function calls.
+        executor: Tool executor owned by the session.
+        tools_registry: Registered tools available for lookup.
+        tool_calls: Calls requested by one model reply.
+
     Returns:
-        tuple[ToolCallResult, ...]: A tuple of ToolCallResult objects containing the
-            call IDs and the results of the function calls, which are either Ok results
-            or ToolErrors.
-    Note:
-        This Function currently awaits the entire batch of tool calls to complete before
-        returning the results. In the future, it may be modified to return results as
-        they become available. This is a TODO.
+        A tuple in request order, with each call ID paired with its output
+        or tool error. An empty batch returns an empty tuple.
     """
     ### prepare the ordinary tool call runner ###
     run_call = partial(run_tool_call_for_llm, tools_registry=tools_registry)

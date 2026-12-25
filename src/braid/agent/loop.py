@@ -19,17 +19,16 @@ def process_reply(
     execute_tools: ToolsCapability,
     reply: Reply,
 ) -> State:
-    """
-    Processes the reply from the LLM and updates the conversation state accordingly.
-    This function if completed creates two new states, one for the LLM response and one
-    for the tool call results.
+    """Record a model reply and run its requested tools.
+
     Args:
-        state (State): The current state of the conversation.
-        execute_tools (ToolsCapability): The capability to execute tool calls.
-        reply (Reply): The reply from the LLM containing text, tool calls, and token
-            usage information.
+        state: Conversation sent to the model.
+        execute_tools: Session operation that runs a batch in input order.
+        reply: Assistant text, tool requests and usage from one model response.
+
     Returns:
-        State: The updated state of the conversation after processing the reply.
+        The conversation with the reply recorded. A nonempty batch adds a
+        further state containing the corresponding tool results.
     """
     ### 1. complete the turn (pure) ###
     new_state = transitions.complete_turn(state, reply)
@@ -52,34 +51,33 @@ def run_turn(
     state: State,
     prompt: str,
 ) -> Result[State, AgentError]:
-    """
-    Calls the LLM with the given prompt and creates a new state and returns it.
+    """Append one prompt and follow model requests through their tool batches.
+
+    Check cancellation before and after each model request. A running request
+    or tool batch may finish before the agent observes cancellation.
+
     Args:
-        session_capabilities (SessionCapabilities): The capabilities for the current
-            session, including the ability to request replies from the LLM and execute
-            tool calls.
-        turn_capabilities (TurnCapabilities): The capabilities for the current turn,
-            including the ability to check for cancellation.
-        state (State): The current state of the conversation.
-        prompt (str): The prompt to send to the LLM.
+        session_capabilities: Model and tool operations shared across turns.
+        turn_capabilities: Cancellation check for this submission.
+        state: Conversation before the user submitted the prompt.
+        prompt: Original text to append once.
+
     Returns:
-        Result[State, AgentError]: A Result object containing either a new State object
-            or an AgentError object.
-    Note:
-        This function depends on a global constant MAX_TOOL_ITER to limit the number of
-        tool iterations. TODO: this needs to be migrated to the config.
+        The conversation after a reply with no tool calls, or an agent error
+        for cancellation, a failed model request or an exhausted request budget.
     """
     ### 1. Prepare the turn (pure) ###
     pending_state: State = transitions.prepare_turn(state, prompt)
 
     def _turn(current_state: State, remaining: int) -> Step[Result[State, AgentError]]:
-        """
-        Recursive function to handle the turn-taking process with the LLM.
+        """Advance the agent by at most one model request.
+
         Args:
-            current_state (State): The current state of the conversation.
+            current_state: Conversation including the prompt or latest tool results.
+            remaining: Model requests still available, including this one.
+
         Returns:
-            Step[Result[State, AgentError]]: A Step object containing either a new State
-                object or an AgentError object.
+            A completed outcome or a deferred step after processing a tool batch.
         """
         ### base case check [turn cancelled] before llm request (impure) ###
         if turn_capabilities.is_cancelled():
@@ -139,16 +137,14 @@ def run_turn(
 
 
 def make_agent(session_capabilities: SessionCapabilities) -> Agent:
-    """
-    Creates an agent function that can be used to run a turn of conversation with the
-    LLM.
+    """Bind the session's model and tool operations to the turn runner.
+
     Args:
-        session_capabilities (SessionCapabilities): The capabilities for the current
-            session, including the ability to request replies from the LLM and execute
-            tool calls.
+        session_capabilities: Operations shared by every turn in this session.
+
     Returns:
-        Agent: A function that takes a State and a prompt string, and returns a Result
-            containing either a new State or an AgentError.
+        An agent accepting turn capabilities, the current state and a prompt.
+        Each invocation returns the updated conversation or an agent error.
     """
     return partial(run_turn, session_capabilities)
 

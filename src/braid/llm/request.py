@@ -23,19 +23,16 @@ from . import errors, protocol
 def request_reply(
     tools: list[Tool], client: OpenAI, state: State
 ) -> Result[Reply, LLMError]:
-    """
-    Requests a reply from the LLM based on the current state of the conversation.
+    """Send the current conversation and tool declarations to the model once.
+
     Args:
-        tools (list[Tool]): The list of available tools for the LLM.
-        client (OpenAI): The OpenAI client used to make the request.
-        state (State): The current state of the conversation.
+        tools: Tools whose declarations the model may use.
+        client: Configured client for this session.
+        state: Conversation including the latest user prompt or tool results.
+
     Returns:
-        Result[Reply, LLMError]: A Result object containing either a Reply object or
-            an LLMError object.
-    Assumption:
-        the incoming state must have the appended user state thus we require the
-        function `prepare_turn` to have been called before this stage.
-        > this is subject to change when we do tool calls
+        A reply with text, tool calls and usage, or an error from serialization,
+        the provider request or response validation.
     """
     ### transform the states to a flat list of events ###
     conversation: list[ConversationEvent] = history.get_events(state)

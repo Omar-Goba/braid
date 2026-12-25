@@ -85,21 +85,15 @@ def restore_normal_screen() -> None:
 def with_alternate_screen(
     action: Callable[[], Result[None, TerminalError]],
 ) -> Result[None, TerminalError]:
-    """
-    This function runs the terminal session for the interactive CLI. It switches to the
-    alternate screen, runs the main loop, and restores the normal screen upon completion
-    or interruption. It handles any errors that occur during these operations and
-    returns a Result object indicating success or failure.
+    """Run a terminal action and restore the normal screen on exit.
+
     Args:
-        run_chat (Callable[[], Result[None, TerminalError]]): A callable that runs the
-            main loop of the application and returns a Result object indicating success
-            or failure.
+        action: Zero-argument operation to run after entering the alternate screen.
+
     Returns:
-        Result[None, TerminalError]: A Result object indicating success (Ok) or failure
-            (Err) with a TerminalError.
-    Note:
-        Due to limitations in the terminal error handling, this function will prioritize
-        the terminal restore error over the main loop error if both occur.
+        The action's result or a terminal error. A KeyboardInterrupt during
+        the action counts as a normal exit. A restoration error takes priority
+        over a returned action error.
     """
     ### switch to alternate screen ###
     screen_result = use_alternate_screen()

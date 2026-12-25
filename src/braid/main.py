@@ -46,10 +46,12 @@ def main_loop(
     terminal_assets: TerminalAssets,
     agent: Agent,
 ) -> Result[None, TerminalError]:
-    """
-    Main Loop FSM:
+    """Run the terminal state machine for one session.
 
-           quit / Ctrl-C          prompt                started
+    Only a successful, uninterrupted turn replaces the conversation. A launch
+    failure or a worker error returns to idle with a status message.
+
+       quit / Ctrl-C          prompt                started
         DONE ◄────────── IDLE ───────────────────► SUBMIT ──────► BUSY
                           ▲                          │             │
                           ├─ Ctrl-C / launch error ──┘             │
@@ -57,16 +59,17 @@ def main_loop(
                           │                                        │ Ctrl-C while
                           │                                        ▼ pending
                           └─ Discard result ────────────────── CANCELLING
-      Args:
-          consume_interrupt (InterruptConsumer): Check for and clear a pending
-              interrupt while reading input, before submission, and after
-              each worker poll.
-          state (State): The current state of the conversation.
-          terminal_assets (TerminalAssets): The assets needed for rendering the terminal.
-          agent (Agent): The agent function that handles the conversation with the LLM.
-      Returns:
-          Result[None, TerminalError]: None on quit or interruption in idle,
-              or a terminal error.
+
+    Args:
+        consume_interrupt: Report and clear a pending Ctrl-C.
+        launch_worker: Start a prepared turn and register it for session cleanup.
+        state: Initial conversation for the session.
+        terminal_assets: Banner, prompt markers and throbber settings.
+        agent: Agent with this session's model and tool capabilities bound.
+
+    Returns:
+        Ok(None) on quit, end of input or an idle interrupt. A terminal failure
+        ends the loop with an Err containing the terminal error.
     """
     ### initialize the status message ###
     throbber = terminal_assets.throbber
@@ -75,18 +78,15 @@ def main_loop(
     def _idle(
         current_state: State, current_status: str
     ) -> Step[Result[None, TerminalError]]:
-        """
-        This function handles the idle state of the application, where it waits for user
-        input. It renders the current state of the conversation and reads user input.
-        It checks for special commands (help, quit, ignore) and transitions to the
-        appropriate state based on the user input. If the user submits a prompt, it
-        transitions to the submit state to handle the prompt.
+        """Read a command or prompt while showing the current conversation.
+
         Args:
-            current_state (State): The current state of the conversation.
-            current_status (str): The current status message to display.
+            current_state: Last committed conversation.
+            current_status: Help text or an error to show above the prompt.
+
         Returns:
-            Step[Result[None, TerminalError]]: A Step object that either continues the
-                idle state, transitions to the submit state, or returns an error.
+            A step that stays idle, submits a prompt, exits successfully or
+            reports a terminal error.
         """
         ### prepare a useful partial ###
         redraw = partial(
@@ -118,15 +118,18 @@ def main_loop(
     def _submit(
         current_state: State, user_input: str
     ) -> Step[Result[None, TerminalError]]:
-        """
-        Return to idle if an interrupt is pending when submission begins.
-        Otherwise, display the prompt and start the agent in a background thread.
+        """Display a provisional prompt and launch one cancellable turn.
+
+        Each submission gets its own cancellation event. The agent receives the
+        committed conversation and the prompt separately.
+
         Args:
-            current_state (State): The current state of the conversation.
-            user_input (str): The user's input to be sent to the LLM.
+            current_state: Conversation before submission.
+            user_input: Original prompt text.
+
         Returns:
-            Step[Result[None, TerminalError]]: Return to idle on interruption or
-                launch failure, finish on a render error, or enter the busy state.
+            A step that enters busy, returns to idle on interruption or launch
+            failure, or ends the loop on a rendering error.
         """
         ### capture an interruption asap and go back to idle ###
         if consume_interrupt():
@@ -176,19 +179,19 @@ def main_loop(
         handle: WorkerHandle[State, AgentError],
         animate: Callable[[], Result[int, TerminalError]],
     ) -> Step[Result[None, TerminalError]]:
-        """
-        Poll the worker and advance the throbber while waiting for a response.
-        If an interrupt is pending after polling, request cancellation and
-        return to idle or canceling with the original conversation even if a
-        result is ready.
+        """Poll for an outcome and give a pending interrupt priority.
+
+        An interrupt discards an outcome already received. If the turn is still
+        pending, request cancellation and wait for its outcome in cancelling.
+
         Args:
-            current_state (State): The current state of the conversation.
-            handle (WorkerHandle): The handle to the worker thread that is processing
-                                   the request.
-            animate (Callable): Draw the next frame of the throbber.
+            current_state: Conversation before this turn.
+            handle: Operations for polling and cancelling the current worker.
+            animate: Draw the next frame while waiting.
+
         Returns:
-            Step[Result[None, TerminalError]]: Stay busy on timeout, return to
-                idle on interruption or a worker outcome, or finish on a terminal error.
+            A step that continues polling, waits for cancellation, returns to
+            idle with the appropriate conversation, or reports a rendering error.
         """
         ### poll the results if ready ###
         outcome = handle.poll(timeout)
@@ -223,18 +226,19 @@ def main_loop(
         handle: WorkerHandle[State, AgentError],
         animate: Callable[[], Result[int, TerminalError]],
     ) -> Step[Result[None, TerminalError]]:
-        """
-        Poll the worker and advance the throbber while waiting for a response.
-        If an interrupt is pending after polling, return to idle or canceling with the
-        original conversation even if a result is ready.
+        """Wait for the cancelled turn to finish and discard its outcome.
+
+        Consume repeated interrupts while waiting. Each timeout advances the
+        throbber. Polling continues until an outcome arrives or rendering fails.
+
         Args:
-            current_state (State): The current state of the conversation.
-            handle (WorkerHandle): The handle to the worker thread that is processing
-                                   the request.
-            animate (Callable): Draw the next frame of the throbber.
+            current_state: Conversation to restore when the turn finishes.
+            handle: Worker that has already received a cancellation request.
+            animate: Draw the next frame while waiting.
+
         Returns:
-            Step[Result[None, TerminalError]]: Stay busy on timeout, return to
-                idle on interruption or a worker outcome, or finish on a terminal error.
+            A step that keeps waiting, returns to idle with the original
+            conversation, or ends the loop on a rendering error.
         """
         ### poll the results if ready ###
         outcome = handle.poll(timeout)
@@ -257,17 +261,18 @@ def main_loop(
 
 
 def run_session(resources: Resources) -> Result[None, TerminalError | AgentError]:
-    """
-    This function runs the interactive CLI session. It sets up the executor context,
-    composes the agent and tools, and runs the terminal loop. It handles any errors that
-    occur during these operations and returns a Result object indicating success or
-    failure.
+    """Run one chat session with a shared tool executor and a turn launcher.
+
+    Restore the terminal before attempting worker cleanup. The worker join
+    has a timeout. Exiting the executor can still wait for outstanding tools.
+
     Args:
-        resources (Resources): The resources needed for the session, including state and
-            terminal assets.
+        resources: Initial state, client, assets and tools assembled at startup.
+
     Returns:
-        Result[None, TerminalError]: A Result object indicating success (Ok) or failure
-            (Err) with a TerminalError.
+        Ok(None) on normal exit, a TerminalError on terminal failure, or an
+        AgentError if the last worker fails to stop in time. A shutdown
+        timeout takes priority when both operations return errors.
     """
     ### introduce the executor context ###
     with ThreadPoolExecutor(max_workers=MAX_WORKER_THREADS) as executor:
@@ -289,7 +294,14 @@ def run_session(resources: Resources) -> Result[None, TerminalError | AgentError
         def run_terminal(
             launch_worker: WorkerLauncher,
         ) -> Result[None, TerminalError]:
-            """"""
+            """Run the chat loop on the alternate screen with temporary SIGINT handling.
+
+            Args:
+                launch_worker: Session launcher to bind to the chat loop.
+
+            Returns:
+                The terminal loop's result, or an error entering or restoring the screen.
+            """
             ### partial the main loop with the current state and terminal assets ###
             run_chat = partial(
                 main_loop,

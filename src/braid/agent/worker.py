@@ -17,6 +17,15 @@ from . import errors
 ### ~~~ TYPE DEFINITION ~~~ ###
 @dataclass(frozen=True, slots=True)
 class WorkerHandle[T, E]:
+    """Operations on one background turn.
+
+    Attributes:
+        poll: Wait up to the supplied seconds for the single outcome. Receiving
+            the outcome removes it from the queue. A timeout returns None.
+        cancel: Request cooperative cancellation of the turn.
+        is_alive: Report whether the worker thread is still running.
+        join: Wait up to the supplied seconds for the thread to finish.
+    """
     poll: Callable[[float], Result[T, E] | None]
     cancel: Callable[[], None]
     is_alive: Callable[[], bool]
@@ -37,16 +46,12 @@ def _execute_turn(
     agent_invocation: AgentInvocation,
     responses: Queue[Result[State, AgentError]],
 ) -> None:
-    """
-    Run the LLM request and send its result to the terminal owner.
+    """Run a prepared turn and publish its outcome to the waiting caller.
+
     Args:
-        agent_invocation (AgentInvocation): A Thunk representing a single prepared agent
-        invocation for one single turn.
-        responses (Queue): The queue receiving the request outcome.
-    Returns:
-        None
-    Effect:
-        Calls the LLM and sends an outcome through the queue.
+        agent_invocation: Zero-argument callable for the complete turn,
+            including any model requests and tool batches.
+        responses: Queue that receives the result or an unexpected failure.
     """
     try:
         responses.put(agent_invocation())
@@ -83,16 +88,14 @@ def start_turn(
     agent_invocation: AgentInvocation,
     request_cancellation: Callable[[], None],
 ) -> Result[WorkerHandle[State, AgentError], AgentError]:
-    """
-    Construct a worker thread to handle the request and return a handle to it.
+    """Start a daemon thread for one prepared agent invocation.
+
     Args:
-        agent (Agent): The agent that will handle the request.
-        request_cancellation (Callable[[], None]): A function that cancels the request.
+        agent_invocation: Zero-argument callable for this turn.
+        request_cancellation: Signal the cancellation event observed by the agent.
+
     Returns:
-        Result[WorkerHandle[State, AgentError], AgentError]: A handle to the worker
-        thread or an error.
-    Effect:
-        Starts a background thread that performs the request.
+        A handle for the started worker or an agent error if launch fails.
     """
     ### construct the polling function ###
     responses: Queue[Result[State, AgentError]] = Queue(maxsize=1)
@@ -121,14 +124,15 @@ def start_turn(
 def stop_worker(
     handle: WorkerHandle[State, AgentError], timeout: float
 ) -> Result[None, AgentError]:
-    """
-    Stop the worker thread and wait for it to terminate.
+    """Request cancellation of a live worker and wait for it to finish.
+
     Args:
-        handle (WorkerHandle[State, AgentError]): The handle to the worker thread.
-        timeout (float): The maximum time to wait for the thread to terminate, in seconds.
+        handle: Worker to check and join.
+        timeout: Maximum number of seconds to wait in the join.
+
     Returns:
-        Result[None, AgentError]: Ok(None) if the thread terminated successfully,
-        or an error if it did not terminate within the timeout.
+        Ok(None) if the worker has stopped. A SHUTDOWN_TIMEOUT error means
+        the thread was still alive after the wait and may continue running.
     """
     ### check if worker thread is still alive ###
     if handle.is_alive():
@@ -150,17 +154,19 @@ def with_worker[T, E](
     action: Callable[[WorkerLauncher], Result[T, E]],
     timeout: float,
 ) -> Result[T, E | AgentError]:
-    """
-    Run an action with a worker thread that handles the request, ensuring that the
-    worker thread is properly cleaned up afterward.
+    """Give an action a launcher and attempt cleanup when the action exits.
+
+    The caller must let each turn finish before starting another. Cleanup
+    tracks only the most recent successful launch. If the action raises,
+    cleanup runs before the exception propagates.
+
     Args:
-        action (Callable[[WorkerLauncher], Result[T, E]]): The action to run with the
-            worker thread.
-        timeout (float): The maximum time to wait for the worker thread to terminate,
-            in seconds.
+        action: Session operation that accepts the launcher.
+        timeout: Maximum number of seconds to wait for the last worker at exit.
+
     Returns:
-        Result[T, E | AgentError]: The result of the action or an error if the worker
-            thread did not terminate within the timeout.
+        The action's result when cleanup succeeds, or the cleanup error if
+        the worker is still running after the wait.
     """
 
     def cleanup() -> Result[None, AgentError]:
@@ -170,7 +176,16 @@ def with_worker[T, E](
         agent_invocation: AgentInvocation,
         request_cancellation: Callable[[], None],
     ) -> Result[WorkerHandle[State, AgentError], AgentError]:
-        """"""
+        """Start a turn and register its cleanup only after a successful launch.
+
+        Args:
+            agent_invocation: Prepared agent call for the new turn.
+            request_cancellation: Signal cancellation for this turn.
+
+        Returns:
+            The new worker handle or a launch error. A failed launch leaves the
+            previous cleanup operation in place.
+        """
         nonlocal cleanup
 
         handle_result = start_turn(agent_invocation, request_cancellation)

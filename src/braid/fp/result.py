@@ -74,7 +74,18 @@ def then[T, U, E, F](
     first: Result[T, E],
     second: Result[U, F],
 ) -> Result[U, E | F]:
-    """"""
+    """Return the first failure or the second result.
+
+    Both inputs have already been evaluated. Their order determines which
+    failure wins when both operations fail.
+
+    Args:
+        first: Result whose error takes priority. Its success value is discarded.
+        second: Result to preserve when the first operation succeeded.
+
+    Returns:
+        The first result if it failed, otherwise the second result unchanged.
+    """
     if not is_ok(first):
         return first
     if not is_ok(second):

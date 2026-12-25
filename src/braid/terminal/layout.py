@@ -153,20 +153,16 @@ def build_buffer(
     *,
     status: str = "",
 ) -> Result[Buffer, TerminalError]:
-    """
-    build a virtual screen buffer that will hold all the conversation plus the banner
-    plus the user prompt text area. this WONT be drawn ofc cuz its too long it will be
-    rendered via an offset given from the bottom.
+    """Build the full transcript and prompt before applying a scroll offset.
+
     Args:
-        terminal_size (tuple[int, int]): A tuple containing the number of columns and
-        lines in the terminal.
-        terminal_assets (TerminalAssets): An object containing the banner and other
-        state (State): The current state of the application.
+        terminal_size: Available columns and rows.
+        terminal_assets: Banner and prompt markers used to lay out the transcript.
+        cur_state: Conversation whose messages appear in the transcript.
+        status: Optional text displayed after the conversation.
+
     Returns:
-        Result[Buffer, TerminalError]: A buffer containing the transcript and prompt,
-        or an error if the terminal is too small.
-    ASSUMPTIONS:
-        1. ANSI SGR styling is preserved; other terminal control sequences are removed.
+        The virtual buffer or a terminal error if the dimensions are too small.
     """
     ### unpack everything ###
     width, height = terminal_size
