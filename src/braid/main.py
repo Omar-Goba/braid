@@ -286,7 +286,7 @@ def run_session(resources: Resources) -> Result[None, TerminalError | AgentError
             execute_tools=partial(
                 execution.run_tool_calls_for_llm,
                 executor,
-                resources.tools,
+                partial(execution.run_tool_call_for_llm, resources.tools),
             ),
         )
         agent: Agent = loop.make_agent(session_capabilities)

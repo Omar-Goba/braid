@@ -4,7 +4,7 @@ from functools import partial
 from typing import Any, Sequence
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .model import Tool, ToolCall, ToolCallResult
+from .model import Tool, ToolCall, ToolCallResult, ToolRunner
 from .errors import ToolError, ToolErrorKind
 from braid.fp import Result, Ok, result
 from . import errors, registry
@@ -41,7 +41,7 @@ def _run_tool_call(tool: Tool, tool_call: ToolCall) -> Result[Any, ToolError]:
 
 
 def run_tool_call_for_llm(
-    tool_call: ToolCall, tools_registry: list[Tool]
+    tools_registry: list[Tool], tool_call: ToolCall
 ) -> ToolCallResult:
     """Resolve and execute one call while preserving its identifier.
 
@@ -70,7 +70,7 @@ def run_tool_call_for_llm(
 
 def run_tool_calls_for_llm(
     executor: ThreadPoolExecutor,
-    tools_registry: list[Tool],
+    runner: ToolRunner,
     tool_calls: Sequence[ToolCall],
 ) -> tuple[ToolCallResult, ...]:
     """Submit a batch of calls and wait for its ordered results.
@@ -88,11 +88,8 @@ def run_tool_calls_for_llm(
         A tuple in request order, with each call ID paired with its output
         or tool error. An empty batch returns an empty tuple.
     """
-    ### prepare the ordinary tool call runner ###
-    run_call = partial(run_tool_call_for_llm, tools_registry=tools_registry)
-
     ### run the mapper ###
-    outcomes = executor.map(run_call, tool_calls)
+    outcomes = executor.map(runner, tool_calls)
 
     return tuple(outcomes)
 
