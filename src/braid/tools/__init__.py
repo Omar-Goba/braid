@@ -4,7 +4,7 @@
 from . import errors, registry, execution
 
 ### ~~~ TYPES ~~~ ###
-from .model import Tool, ToolCall, ToolCallResult
+from .model import Tool, ToolCall, ToolCallResult, ToolRunner
 from .errors import ToolError, ToolErrorKind
 
 __all__ = [
@@ -13,6 +13,7 @@ __all__ = [
     "ToolCallResult",
     "ToolError",
     "ToolErrorKind",
+    "ToolRunner",
     "errors",
     "execution",
     "registry",

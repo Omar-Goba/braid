@@ -30,6 +30,8 @@ class ToolCallResult:
     result: Result[Any, ToolError]
 
 
+type ToolRunner = Callable[[ToolCall], ToolCallResult]
+
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
