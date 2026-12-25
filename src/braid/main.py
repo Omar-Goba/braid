@@ -31,12 +31,32 @@ from braid.fp import result, Result, Ok, Step, Done, Bounce, trampoline
 from braid.session import commands, Command, ControlCommand, Submit
 from braid.conversation import Role, State, state as history
 from braid.startup import Resources, bootstrap as startup
+from braid.permissions import middleware
 from braid.tools import execution
 from braid.llm import request
+
+from braid.permissions import PermissionMatrix, Permission
+from braid.tools import ToolCall
 
 HELP_MESSAGE = "Commands: help, exit, quit | Scroll: Ctrl-K up, Ctrl-J down"
 MAX_WORKER_THREADS = 1
 SHUTDOWN_TIMEOUT = 5.0
+
+### ~~~ TMP ~~~ ###
+permission_matrix: PermissionMatrix = {
+    "get_current_time": Permission.ALLOW,
+    "list_directory": Permission.ALLOW,
+    "read_file": Permission.ASK,
+    "git_diff": Permission.DENY,
+}
+
+
+def decide(_: ToolCall) -> bool:
+    """Reject all requests requiring explicit approval."""
+    return False
+
+
+### ~~~ TMP ~~~ ###
 
 
 def main_loop(
@@ -274,21 +294,51 @@ def run_session(resources: Resources) -> Result[None, TerminalError | AgentError
         AgentError if the last worker fails to stop in time. A shutdown
         timeout takes priority when both operations return errors.
     """
+
+    def _build_session_capabilities(
+        executor: ThreadPoolExecutor,
+    ) -> SessionCapabilities:
+        """
+        helper method to build the session capabilities with the executor and tools
+        Args:
+            executor: ThreadPoolExecutor to run tool calls concurrently.
+        Returns:
+            SessionCapabilities: A dataclass containing the request_reply and
+            execute_tools functions.
+        """
+        ### build the request reply ###
+        request_reply = partial(
+            request.request_reply,
+            resources.tools,
+            resources.client,
+        )
+
+        ### build the tool execution ###
+        tool_runner = partial(
+            execution.run_tool_call_for_llm,
+            resources.tools,
+        )
+        guarded_runner = middleware.with_permissions(
+            permission_matrix,
+            decide,
+            tool_runner,
+        )
+
+        execute_tools = partial(
+            execution.run_tool_calls_for_llm,
+            executor,
+            guarded_runner,
+        )
+
+        return SessionCapabilities(
+            request_reply=request_reply,
+            execute_tools=execute_tools,
+        )
+
     ### introduce the executor context ###
     with ThreadPoolExecutor(max_workers=MAX_WORKER_THREADS) as executor:
         ### compose the agent and tools ###
-        session_capabilities = SessionCapabilities(
-            request_reply=partial(
-                request.request_reply,
-                resources.tools,
-                resources.client,
-            ),
-            execute_tools=partial(
-                execution.run_tool_calls_for_llm,
-                executor,
-                partial(execution.run_tool_call_for_llm, resources.tools),
-            ),
-        )
+        session_capabilities = _build_session_capabilities(executor)
         agent: Agent = loop.make_agent(session_capabilities)
 
         def run_terminal(

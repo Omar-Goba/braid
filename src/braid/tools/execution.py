@@ -81,7 +81,7 @@ def run_tool_calls_for_llm(
 
     Args:
         executor: Tool executor owned by the session.
-        tools_registry: Registered tools available for lookup.
+        runner: Tool runner that resolves and executes one call.
         tool_calls: Calls requested by one model reply.
 
     Returns:
