@@ -1,20 +1,23 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
-from typing import Callable, TypeIs
+from typing import Callable, TypeIs, TypeVar, Generic
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 # None
 
 
 ### ~~~ TYPES DEFINITION ~~~ ###
+E_co = TypeVar("E_co", covariant=True)
+
+
 @dataclass(frozen=True, slots=True)
 class Ok[T]:
     value: T
 
 
 @dataclass(frozen=True, slots=True)
-class Err[E]:
-    error: E
+class Err(Generic[E_co]):
+    error: E_co
 
 
 type Result[T, E] = Ok[T] | Err[E]
@@ -67,6 +70,30 @@ def bind[T, U, E](
         return result
 
 
+def then[T, U, E, F](
+    first: Result[T, E],
+    second: Result[U, F],
+) -> Result[U, E | F]:
+    """Return the first failure or the second result.
+
+    Both inputs have already been evaluated. Their order determines which
+    failure wins when both operations fail.
+
+    Args:
+        first: Result whose error takes priority. Its success value is discarded.
+        second: Result to preserve when the first operation succeeded.
+
+    Returns:
+        The first result if it failed, otherwise the second result unchanged.
+    """
+    if not is_ok(first):
+        return first
+    if not is_ok(second):
+        return second
+
+    return second
+
+
 def is_ok[T, E](result: Result[T, E]) -> TypeIs[Ok[T]]:
     """
     Checks if the given result is an Ok result.
@@ -109,6 +136,7 @@ def traverse[T, U, E](
 
     ### return the results ###
     return Ok(results)
+
 
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_

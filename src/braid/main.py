@@ -1,115 +1,327 @@
 ### GLOBAL IMPORTS ###
+from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable
 from sys import stderr, stdout
 from functools import partial
-from queue import Empty
+from threading import Event
 
 
 ### LOCAL IMPORTS ###
-from braid.terminal import TerminalError, input as keyboard, output, screen
+from braid.agent import (
+    worker,
+    loop,
+    Agent,
+    SessionCapabilities,
+    CancellationCheck,
+    TurnCapabilities,
+    AgentInvocation,
+    AgentError,
+    WorkerHandle,
+    WorkerLauncher,
+)
+from braid.terminal import (
+    TerminalError,
+    TerminalAssets,
+    InterruptConsumer,
+    input as keyboard,
+    output,
+    screen,
+)
+from braid.fp import result, Result, Ok, Step, Done, Bounce, trampoline
+from braid.session import commands, Command, ControlCommand, Submit
+from braid.conversation import Role, State, state as history
 from braid.startup import Resources, bootstrap as startup
-from braid.conversation import Role, state as history
-from braid.fp import result, Result, Ok
-from braid.agent import worker
+from braid.tools import execution
+from braid.llm import request
+
+HELP_MESSAGE = "Commands: help, exit, quit | Scroll: Ctrl-K up, Ctrl-J down"
+MAX_WORKER_THREADS = 1
+SHUTDOWN_TIMEOUT = 5.0
 
 
-def main_loop(resources: Resources) -> Result[int, TerminalError]:
-    """
-    Main loop of the application.
-    1. Read user input
-    2. Check for special commands (help, exit, quit)
-    3. Make the call to the LLM
-    4. Handle the result
+def main_loop(
+    consume_interrupt: InterruptConsumer,
+    launch_worker: WorkerLauncher,
+    state: State,
+    terminal_assets: TerminalAssets,
+    agent: Agent,
+) -> Result[None, TerminalError]:
+    """Run the terminal state machine for one session.
+
+    Only a successful, uninterrupted turn replaces the conversation. A launch
+    failure or a worker error returns to idle with a status message.
+
+       quit / Ctrl-C          prompt                started
+        DONE ◄────────── IDLE ───────────────────► SUBMIT ──────► BUSY
+                          ▲                          │             │
+                          ├─ Ctrl-C / launch error ──┘             │
+                          ├─ Result ready ─────────────────────────┤
+                          │                                        │ Ctrl-C while
+                          │                                        ▼ pending
+                          └─ Discard result ────────────────── CANCELLING
+
     Args:
-        resources (Resources): Initial conversation and shared runtime resources.
+        consume_interrupt: Report and clear a pending Ctrl-C.
+        launch_worker: Start a prepared turn and register it for session cleanup.
+        state: Initial conversation for the session.
+        terminal_assets: Banner, prompt markers and throbber settings.
+        agent: Agent with this session's model and tool capabilities bound.
+
     Returns:
-        Result[int, TerminalError]: Exit code or a terminal error.
+        Ok(None) on quit, end of input or an idle interrupt. A terminal failure
+        ends the loop with an Err containing the terminal error.
     """
-    state = resources.state
-    terminal_assets = resources.assets.terminal_assets
-    status = ""
-    while True:
-        ### 1. read an editable input without scrolling the conversation ###
+    ### initialize the status message ###
+    throbber = terminal_assets.throbber
+    timeout = throbber.interval / 1000
+
+    def _idle(
+        current_state: State, current_status: str
+    ) -> Step[Result[None, TerminalError]]:
+        """Read a command or prompt while showing the current conversation.
+
+        Args:
+            current_state: Last committed conversation.
+            current_status: Help text or an error to show above the prompt.
+
+        Returns:
+            A step that stays idle, submits a prompt, exits successfully or
+            reports a terminal error.
+        """
+        ### prepare a useful partial ###
         redraw = partial(
             output.render_frame,
             terminal_assets=terminal_assets,
-            cur_state=state,
-            status=status,
+            cur_state=current_state,
+            status=current_status,
         )
-        input_result = keyboard.read_input(redraw)
+        ### read an editable input without scrolling the conversation ###
+        input_result = keyboard.read_input(redraw, consume_interrupt)
+
+        ### handle the result of the input read ###
         if not result.is_ok(input_result):
-            return input_result
+            return Done(input_result)
         user_input = input_result.value
-        if user_input is None:
-            break
-        status = ""
 
-        ### 2. check for special command ###
-        if user_input.lower() in ["exit", "quit"]:
-            break
-        elif user_input.lower() in ["help", "?"]:
-            status = "Commands: help, exit, quit | Scroll: Ctrl-K up, Ctrl-J down"
-            continue
-        elif not user_input.strip():
-            continue
+        ### parse and check for special commands ###
+        parsed_command: Command = commands.parse_command(user_input)
+        match parsed_command:
+            case ControlCommand.Quit:
+                return Done(Ok(None))
+            case ControlCommand.Help:
+                return Bounce(lambda: _idle(current_state, HELP_MESSAGE))
+            case ControlCommand.Ignore:
+                return Bounce(lambda: _idle(current_state, ""))
+            case Submit(prompt=prompt):
+                return Bounce(lambda: _submit(current_state, prompt))
 
-        ### 3. clear the input and show the pending message ###
-        display_state = history.append_message(state, user_input, Role.USER)
-        throbber = terminal_assets.throbber
-        frame_index = 0
-        status = throbber.frames[frame_index]
-        drawn = output.render_frame(
-            "",
-            0,
-            0,
-            terminal_assets=terminal_assets,
-            cur_state=display_state,
-            status=status,
+    def _submit(
+        current_state: State, user_input: str
+    ) -> Step[Result[None, TerminalError]]:
+        """Display a provisional prompt and launch one cancellable turn.
+
+        Each submission gets its own cancellation event. The agent receives the
+        committed conversation and the prompt separately.
+
+        Args:
+            current_state: Conversation before submission.
+            user_input: Original prompt text.
+
+        Returns:
+            A step that enters busy, returns to idle on interruption or launch
+            failure, or ends the loop on a rendering error.
+        """
+        ### capture an interruption asap and go back to idle ###
+        if consume_interrupt():
+            return Bounce(lambda: _idle(current_state, ""))
+
+        ### capture the user input in the conversation history ###
+        display_state = history.append_message(
+            current_state,
+            user_input,
+            Role.USER,
         )
+
+        ### create a cancellation event for the LLM request ###
+        cancellation_event = Event()
+
+        ### prepare the throbber ###
+        animate = output.make_animator(
+            terminal_assets,
+            display_state,
+        )
+        drawn = animate()
         if not result.is_ok(drawn):
-            return drawn
+            return Done(drawn)
+
+        ### create the agent invocation thunk ###
+        is_cancelled: CancellationCheck = cancellation_event.is_set
+        turn_capabilities = TurnCapabilities(is_cancelled=is_cancelled)
+        agent_invocation: AgentInvocation = partial(
+            agent,
+            turn_capabilities,
+            current_state,
+            user_input,
+        )
 
         ### run the model call without letting the worker write to the terminal ###
-        request_result = worker.start_request(
-            state, resources.tools, resources.client, user_input
-        )
-        if not result.is_ok(request_result):
-            status = f"Error: {request_result.error.message}"
-            continue
-        responses = request_result.value
+        handle_result = launch_worker(agent_invocation, cancellation_event.set)
+        if not result.is_ok(handle_result):
+            status = f"Error: {handle_result.error.message}"
+            return Bounce(lambda: _idle(current_state, status))
+        handle = handle_result.value
 
-        ### animate until the model returns ###
-        while True:
-            try:
-                outcome = responses.get(timeout=throbber.interval / 1000)
-                break
-            except Empty:
-                frame_index = (frame_index + 1) % len(throbber.frames)
-                status = throbber.frames[frame_index]
-                drawn = output.render_frame(
-                    "",
-                    0,
-                    0,
-                    terminal_assets=terminal_assets,
-                    cur_state=display_state,
-                    status=status,
-                )
-                if not result.is_ok(drawn):
-                    return drawn
+        ### transition to the response awaiting loop ###
+        return Bounce(lambda: _busy(current_state, handle, animate))
 
-        ### 4. handle the result ###
+    def _busy(
+        current_state: State,
+        handle: WorkerHandle[State, AgentError],
+        animate: Callable[[], Result[int, TerminalError]],
+    ) -> Step[Result[None, TerminalError]]:
+        """Poll for an outcome and give a pending interrupt priority.
+
+        An interrupt discards an outcome already received. If the turn is still
+        pending, request cancellation and wait for its outcome in cancelling.
+
+        Args:
+            current_state: Conversation before this turn.
+            handle: Operations for polling and cancelling the current worker.
+            animate: Draw the next frame while waiting.
+
+        Returns:
+            A step that continues polling, waits for cancellation, returns to
+            idle with the appropriate conversation, or reports a rendering error.
+        """
+        ### poll the results if ready ###
+        outcome = handle.poll(timeout)
+
+        ### check for interruptions ###
+        if consume_interrupt():
+            if outcome is None:
+                handle.cancel()
+                return Bounce(lambda: _cancelling(current_state, handle, animate))
+            return Bounce(lambda: _idle(current_state, ""))
+
+        if outcome is None:
+            animate_result = animate()
+
+            if not result.is_ok(animate_result):
+                return Done(animate_result)
+
+            return Bounce(lambda: _busy(current_state, handle, animate))
+
         if not result.is_ok(outcome):
-            error = outcome.error
-            status = f"Error: {error.message}"
-            continue
-        state = outcome.value
-        status = ""
+            return Bounce(
+                lambda: _idle(
+                    current_state,
+                    f"Error: {outcome.error.message}",
+                )
+            )
 
-    return Ok(0)
+        return Bounce(lambda: _idle(outcome.value, ""))
+
+    def _cancelling(
+        current_state: State,
+        handle: WorkerHandle[State, AgentError],
+        animate: Callable[[], Result[int, TerminalError]],
+    ) -> Step[Result[None, TerminalError]]:
+        """Wait for the cancelled turn to finish and discard its outcome.
+
+        Consume repeated interrupts while waiting. Each timeout advances the
+        throbber. Polling continues until an outcome arrives or rendering fails.
+
+        Args:
+            current_state: Conversation to restore when the turn finishes.
+            handle: Worker that has already received a cancellation request.
+            animate: Draw the next frame while waiting.
+
+        Returns:
+            A step that keeps waiting, returns to idle with the original
+            conversation, or ends the loop on a rendering error.
+        """
+        ### poll the results if ready ###
+        outcome = handle.poll(timeout)
+
+        ### consume any repeated interrupts ###
+        _ = consume_interrupt()
+
+        ### if outcome is still pending animate ###
+        if outcome is None:
+            animate_result = animate()
+
+            if not result.is_ok(animate_result):
+                return Done(animate_result)
+
+            return Bounce(lambda: _cancelling(current_state, handle, animate))
+
+        return Bounce(lambda: _idle(current_state, ""))
+
+    return trampoline.run(_idle(state, ""))
+
+
+def run_session(resources: Resources) -> Result[None, TerminalError | AgentError]:
+    """Run one chat session with a shared tool executor and a turn launcher.
+
+    Restore the terminal before attempting worker cleanup. The worker join
+    has a timeout. Exiting the executor can still wait for outstanding tools.
+
+    Args:
+        resources: Initial state, client, assets and tools assembled at startup.
+
+    Returns:
+        Ok(None) on normal exit, a TerminalError on terminal failure, or an
+        AgentError if the last worker fails to stop in time. A shutdown
+        timeout takes priority when both operations return errors.
+    """
+    ### introduce the executor context ###
+    with ThreadPoolExecutor(max_workers=MAX_WORKER_THREADS) as executor:
+        ### compose the agent and tools ###
+        session_capabilities = SessionCapabilities(
+            request_reply=partial(
+                request.request_reply,
+                resources.tools,
+                resources.client,
+            ),
+            execute_tools=partial(
+                execution.run_tool_calls_for_llm,
+                executor,
+                resources.tools,
+            ),
+        )
+        agent: Agent = loop.make_agent(session_capabilities)
+
+        def run_terminal(
+            launch_worker: WorkerLauncher,
+        ) -> Result[None, TerminalError]:
+            """Run the chat loop on the alternate screen with temporary SIGINT handling.
+
+            Args:
+                launch_worker: Session launcher to bind to the chat loop.
+
+            Returns:
+                The terminal loop's result, or an error entering or restoring the screen.
+            """
+            ### partial the main loop with the current state and terminal assets ###
+            run_chat = partial(
+                main_loop,
+                launch_worker=launch_worker,
+                state=resources.state,
+                terminal_assets=resources.assets.terminal_assets,
+                agent=agent,
+            )
+            ### run the terminal loop and return its result ###
+            return screen.with_alternate_screen(
+                lambda: keyboard.with_interrupts(run_chat)
+            )
+
+        ### run the terminal loop with a worker thread ###
+        return worker.with_worker(run_terminal, timeout=SHUTDOWN_TIMEOUT)
 
 
 def main() -> int:
     """Run the interactive CLI and return its exit code."""
-    ### 1. bootstrap the application ###
+    ### bootstrap the application ###
     startup_results = startup.bootstrap()
     if not result.is_ok(startup_results):
         error = startup_results.error
@@ -117,34 +329,20 @@ def main() -> int:
         return 1
     resources = startup_results.value
 
-    ### 2. check for interactive terminal ###
+    ### check for interactive terminal ###
     if not stdout.isatty():
         print("Braid requires an interactive terminal.", file=stderr)
         return 1
 
-    ### 3. switch to alternate screen ###
-    screen_result = screen.use_alternate_screen()
-    if not result.is_ok(screen_result):
-        print(f"Terminal failed: {screen_result.error.message}", file=stderr)
+    ### run the session ###
+    session_result = run_session(resources)
+
+    ### handle the result ###
+    if not result.is_ok(session_result):
+        print(f"Session failed: {session_result.error.message}", file=stderr)
         return 1
 
-    ### 4. run the main loop!! ###
-    try:
-        loop_result = main_loop(resources)
-    except KeyboardInterrupt:
-        loop_result = Ok(0)
-    finally:
-        restore_result = screen.restore_normal_screen()
-
-    ### 5. handle the result ###
-    if not result.is_ok(restore_result):
-        print(f"Terminal restore failed: {restore_result.error.message}", file=stderr)
-        return 1
-    if not result.is_ok(loop_result):
-        print(f"Terminal failed: {loop_result.error.message}", file=stderr)
-        return 1
-
-    return loop_result.value
+    return 0
 
 
 if __name__ == "__main__":

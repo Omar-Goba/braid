@@ -32,7 +32,7 @@ def main() -> None:
         raise SystemExit(entered.error.message)
     try:
         while True:
-            response = input.read_input(redraw)
+            response = input.read_input(redraw, lambda: False)
             if not result.is_ok(response):
                 raise SystemExit(response.error.message)
             if response.value is None or response.value.lower() in ("exit", "quit"):

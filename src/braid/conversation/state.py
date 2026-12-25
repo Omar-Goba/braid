@@ -36,14 +36,17 @@ def append_new_state(
     usage: Usage | None = None,
     config: GenerationConfig | None = None,
 ) -> State:
-    """
-    Appends a new state with the provided events, usage, and optional configuration.
+    """Append a batch of events to the conversation.
+
     Args:
-        state (State): the latest state we have reached so far
-        events (tuple[ConversationEvent]): the new events to append
-        config (GenerationConfig | None): optional configs to switch models mid convo
+        state: Latest conversation state.
+        events: Events to record together in the supplied order.
+        usage: Token counts associated with this batch, if available.
+        config: Generation settings to use instead of the current settings.
+
     Returns:
-        new_state (State): the new state linked
+        A new state linked to the previous one. An empty batch returns the
+        original state unchanged, even if usage or configuration was supplied.
     """
     ### skip if no new events are provided ###
     if len(events) == 0:
@@ -67,16 +70,17 @@ def append_message(
     usage: Usage | None = None,
     config: GenerationConfig | None = None,
 ) -> State:
-    """
-    same as the above one but this one is more user friendly by handling the
-    construction of the message object itself.
+    """Append one message to the conversation.
+
     Args:
-        state (State): the latest state we have reached so far
-        content (str): the actual string
-        role (Role): the role responsible for this string
-        config (GenerationConfig | None): optional configs to switch models mid convo
+        state: Latest conversation state.
+        content: Message text.
+        role: Author of the message.
+        usage: Token counts associated with the message, if available.
+        config: Generation settings to use instead of the current settings.
+
     Returns:
-        new_state (State): the new state linked
+        A new state linked to the previous one and containing the message.
     """
     return append_new_state(
         state=state,

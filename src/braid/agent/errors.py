@@ -12,16 +12,18 @@ class AgentErrorKind(Enum):
     LLM_FAILURE = "llm_failure"
     MAX_TOOL_ITERATIONS = "max_tool_iterations"
     UNEXPECTED_FAILURE = "unexpected_failure"
+    CANCELLATION = "cancellation"
+    SHUTDOWN_TIMEOUT = "shutdown_timeout"
 
 
 @dataclass(frozen=True, slots=True)
 class AgentError:
-    """Failure that ends a turn or prevents its worker from starting.
+    """A failure while launching, running or stopping a turn.
 
     Attributes:
-        kind: Category of the agent failure.
-        message: Description shown to the caller.
-        cause: Original model error when a request failed.
+        kind: Category of agent failure.
+        message: Description for the caller.
+        cause: Underlying model error, when available.
     """
 
     kind: AgentErrorKind

@@ -7,7 +7,7 @@ import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .errors import TerminalError, TerminalErrorKind
-from braid.fp import Result, Ok
+from braid.fp import result, Result, Ok
 from .model import TerminalSize
 from . import errors
 
@@ -80,6 +80,40 @@ def restore_normal_screen() -> None:
     stdout.flush()
 
     return None
+
+
+def with_alternate_screen(
+    action: Callable[[], Result[None, TerminalError]],
+) -> Result[None, TerminalError]:
+    """Run a terminal action and restore the normal screen on exit.
+
+    Args:
+        action: Zero-argument operation to run after entering the alternate screen.
+
+    Returns:
+        The action's result or a terminal error. A KeyboardInterrupt during
+        the action counts as a normal exit. A restoration error takes priority
+        over a returned action error.
+    """
+    ### switch to alternate screen ###
+    screen_result = use_alternate_screen()
+    if not result.is_ok(screen_result):
+        return screen_result
+
+    ### run the main loop!! ###
+    try:
+        action_result = action()
+    except KeyboardInterrupt:
+        action_result = Ok(None)
+    finally:
+        ### restore the normal screen ###
+        restore_result = restore_normal_screen()
+
+    ### handle the result ###
+    return result.bind(
+        restore_result,
+        lambda _: action_result,
+    )
 
 
 def get_terminal_size() -> Result[TerminalSize, TerminalError]:
