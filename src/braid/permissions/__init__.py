@@ -1,5 +1,5 @@
 ### ~~~ NAMESPACES ~~~ ###
-from . import policy, middleware
+from . import policy, middleware, approval
 
 ### ~~~ TYPES ~~~ ###
 from .model import (
@@ -8,10 +8,13 @@ from .model import (
     PermissionMatrix,
     Permission,
     ApprovalRequest,
+    ApprovalChannel,
 )
 
 
 __all__ = [
+    "approval",
+    "ApprovalChannel",
     "ApprovalPoll",
     "ApprovalRequest",
     "DecisionCapability",

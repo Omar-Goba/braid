@@ -26,6 +26,13 @@ class ApprovalRequest:
 type DecisionCapability = Callable[[ToolCall], bool]
 type ApprovalPoll = Callable[[], ApprovalRequest | None]
 
+
+@dataclass(frozen=True, slots=True)
+class ApprovalChannel:
+    decide: DecisionCapability
+    poll_approval: ApprovalPoll
+
+
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
