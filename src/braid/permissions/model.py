@@ -1,5 +1,6 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from collections.abc import Callable
+from dataclasses import dataclass
 from enum import StrEnum
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
@@ -14,7 +15,16 @@ class Permission(StrEnum):
 
 
 type PermissionMatrix = dict[str, Permission]
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalRequest:
+    tool_call: ToolCall
+    respond: Callable[[bool], None]
+
+
 type DecisionCapability = Callable[[ToolCall], bool]
+type ApprovalPoll = Callable[[], ApprovalRequest | None]
 
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_

@@ -2,10 +2,18 @@
 from . import policy, middleware
 
 ### ~~~ TYPES ~~~ ###
-from .model import DecisionCapability, PermissionMatrix, Permission
+from .model import (
+    ApprovalPoll,
+    DecisionCapability,
+    PermissionMatrix,
+    Permission,
+    ApprovalRequest,
+)
 
 
 __all__ = [
+    "ApprovalPoll",
+    "ApprovalRequest",
     "DecisionCapability",
     "middleware",
     "PermissionMatrix",
