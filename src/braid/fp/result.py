@@ -7,12 +7,13 @@ from typing import Callable, TypeIs, TypeVar, Generic
 
 
 ### ~~~ TYPES DEFINITION ~~~ ###
+T_co = TypeVar("T_co", covariant=True)
 E_co = TypeVar("E_co", covariant=True)
 
 
 @dataclass(frozen=True, slots=True)
-class Ok[T]:
-    value: T
+class Ok(Generic[T_co]):
+    value: T_co
 
 
 @dataclass(frozen=True, slots=True)
