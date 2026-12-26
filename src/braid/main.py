@@ -65,7 +65,23 @@ def _handle_approval(
     terminal_assets: TerminalAssets,
     consume_interrupt: InterruptConsumer,
 ) -> Result[None, TerminalError]:
-    """"""
+    """
+    Handle an approval request by formatting the prompt, rendering the frame, and
+    reading the user's decision. The function constructs a redraw partial to update
+    the terminal display while waiting for user input. It then responds to the
+    approval request based on the user's decision or a default value if the user
+    does not provide input.
+    Args:
+        request (ApprovalRequest): The approval request to handle.
+        display_state (State): The current state of the conversation to display.
+        terminal_assets (TerminalAssets): The assets used in the terminal.
+        consume_interrupt (InterruptConsumer): A callable that checks for a pending
+            interrupt and clears it before each poll.
+    Returns:
+        Result[None, TerminalError]: Ok(None) if the approval request is handled
+            successfully, or a TerminalError if there is an error during rendering
+            or user input.
+    """
     ### Format the approval prompt ###
     formatted_prompt = layout.format_approval_prompt(request.tool_call)
 
@@ -206,6 +222,14 @@ def main_loop(
         if not result.is_ok(drawn):
             return Done(drawn)
 
+        ### prepare the handler for approval requests ###
+        handle_approval = partial(
+            _handle_approval,
+            display_state=display_state,
+            terminal_assets=terminal_assets,
+            consume_interrupt=consume_interrupt,
+        )
+
         ### create the agent invocation thunk ###
         is_cancelled: CancellationCheck = cancellation_event.is_set
         turn_capabilities = TurnCapabilities(is_cancelled=is_cancelled)
@@ -224,12 +248,13 @@ def main_loop(
         handle = handle_result.value
 
         ### transition to the response awaiting loop ###
-        return Bounce(lambda: _busy(current_state, handle, animate))
+        return Bounce(lambda: _busy(current_state, handle, animate, handle_approval))
 
     def _busy(
         current_state: State,
         handle: WorkerHandle[State, AgentError],
         animate: Callable[[], Result[int, TerminalError]],
+        handle_approval: Callable[[ApprovalRequest], Result[None, TerminalError]],
     ) -> Step[Result[None, TerminalError]]:
         """Poll for an outcome and give a pending interrupt priority.
 
@@ -255,13 +280,21 @@ def main_loop(
                 return Bounce(lambda: _cancelling(current_state, handle, animate))
             return Bounce(lambda: _idle(current_state, ""))
 
+        ### here we are just waiting ###
         if outcome is None:
-            animate_result = animate()
+            request = poll_approval()
+            routine = animate if request is None else partial(handle_approval, request)
+            routine_result = routine()
+            homogenized_result = result.then(
+                routine_result,
+                Ok(None),
+            )
+            if not result.is_ok(homogenized_result):
+                return Done(homogenized_result)
 
-            if not result.is_ok(animate_result):
-                return Done(animate_result)
-
-            return Bounce(lambda: _busy(current_state, handle, animate))
+            return Bounce(
+                lambda: _busy(current_state, handle, animate, handle_approval)
+            )
 
         if not result.is_ok(outcome):
             return Bounce(
