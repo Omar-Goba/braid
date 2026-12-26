@@ -196,6 +196,27 @@ def read_input(
         )
 
 
+def read_approval(
+    redraw: Callable[[str, int, int], Result[int, TerminalError]],
+    consume_interrupt: InterruptConsumer,
+) -> Result[bool, TerminalError]:
+    """
+    Read a yes/no approval from the user.
+    Args:
+        redraw (Callable): Draws the input and returns the maximum scroll offset.
+        consume_interrupt (InterruptConsumer): Reports and clears a pending
+            interrupt so the input loop can exit successfully.
+    Returns:
+        Result[bool, TerminalError]: True for approval, False for disapproval,
+            or a terminal error.
+    """
+
+    def _transform_input(text: str | None) -> bool:
+        return text is not None and (text.lower() == "y")
+
+    return result.map(read_input(redraw, consume_interrupt), _transform_input)
+
+
 def with_interrupts[T](action: Callable[[InterruptConsumer], T]) -> T:
     """
     Run an action with a temporary SIGINT handler.
