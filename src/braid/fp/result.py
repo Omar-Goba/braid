@@ -138,6 +138,20 @@ def traverse[T, U, E](
     return Ok(results)
 
 
+def unwrap_or[T, E](result: Result[T, E], default: T) -> T:
+    """
+    Returns the value of an Ok result or a default value if the result is an Err.
+    Args:
+        result (Result[T, E]): The input result, which can be either Ok or Err.
+        default (T): The default value to return if the result is an Err.
+    Returns:
+        T: The value of the Ok result if it is Ok, or the default value if it is an Err.
+    """
+    if is_ok(result):
+        return result.value
+    return default
+
+
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
