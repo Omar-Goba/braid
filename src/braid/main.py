@@ -1,12 +1,11 @@
-### GLOBAL IMPORTS ###
+### ~~~ GLOBAL IMPORTS ~~~ ###
 from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Callable
 from sys import stderr, stdout
 from functools import partial
 from threading import Event
 
-
-### LOCAL IMPORTS ###
+### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.agent import (
     worker,
     loop,
@@ -26,18 +25,25 @@ from braid.terminal import (
     input as keyboard,
     output,
     screen,
+    layout,
+)
+from braid.permissions import (
+    middleware,
+    approval,
+    ApprovalChannel,
+    ApprovalPoll,
+    ApprovalRequest,
 )
 from braid.fp import result, Result, Ok, Step, Done, Bounce, trampoline
 from braid.session import commands, Command, ControlCommand, Submit
 from braid.conversation import Role, State, state as history
 from braid.startup import Resources, bootstrap as startup
-from braid.permissions import middleware
 from braid.tools import execution
 from braid.llm import request
 
 from braid.permissions import PermissionMatrix, Permission
-from braid.tools import ToolCall
 
+### ~~~ STATE MANAGEMENT ~~~ ###
 HELP_MESSAGE = "Commands: help, exit, quit | Scroll: Ctrl-K up, Ctrl-J down"
 MAX_WORKER_THREADS = 1
 SHUTDOWN_TIMEOUT = 5.0
@@ -49,19 +55,45 @@ permission_matrix: PermissionMatrix = {
     "read_file": Permission.ASK,
     "git_diff": Permission.DENY,
 }
-
-
-def decide(_: ToolCall) -> bool:
-    """Reject all requests requiring explicit approval."""
-    return False
-
-
 ### ~~~ TMP ~~~ ###
+
+
+### ~~~ FUNCTIONS ~~~ ###
+def _handle_approval(
+    request: ApprovalRequest,
+    display_state: State,
+    terminal_assets: TerminalAssets,
+    consume_interrupt: InterruptConsumer,
+) -> Result[None, TerminalError]:
+    """"""
+    ### Format the approval prompt ###
+    formatted_prompt = layout.format_approval_prompt(request.tool_call)
+
+    ### Construct a redraw partial, similarly to _idle ###
+    redraw = partial(
+        output.render_frame,
+        terminal_assets=terminal_assets,
+        cur_state=display_state,
+        status=formatted_prompt,
+    )
+
+    ### Read the user's decision ###
+    user_decision_result = keyboard.read_approval(redraw, consume_interrupt)
+
+    ### Respond to the request ###
+    decision: bool = result.unwrap_or(user_decision_result, False)
+    response = result.then(
+        user_decision_result,
+        Ok(request.respond(decision)),
+    )
+
+    return response
 
 
 def main_loop(
     consume_interrupt: InterruptConsumer,
     launch_worker: WorkerLauncher,
+    poll_approval: ApprovalPoll,
     state: State,
     terminal_assets: TerminalAssets,
     agent: Agent,
@@ -294,6 +326,7 @@ def run_session(resources: Resources) -> Result[None, TerminalError | AgentError
         AgentError if the last worker fails to stop in time. A shutdown
         timeout takes priority when both operations return errors.
     """
+    approval_channel: ApprovalChannel = approval.make_approval_channel()
 
     def _build_session_capabilities(
         executor: ThreadPoolExecutor,
@@ -320,7 +353,7 @@ def run_session(resources: Resources) -> Result[None, TerminalError | AgentError
         )
         guarded_runner = middleware.with_permissions(
             permission_matrix,
-            decide,
+            approval_channel.decide,
             tool_runner,
         )
 
@@ -356,6 +389,7 @@ def run_session(resources: Resources) -> Result[None, TerminalError | AgentError
             run_chat = partial(
                 main_loop,
                 launch_worker=launch_worker,
+                poll_approval=approval_channel.poll_approval,
                 state=resources.state,
                 terminal_assets=resources.assets.terminal_assets,
                 agent=agent,
