@@ -1,4 +1,6 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
+from json import dumps
+from typing import Any
 import unicodedata
 import re
 
@@ -6,6 +8,7 @@ import re
 from braid.conversation import State, Role, Message, state
 from .model import TerminalAssets, TerminalSize, Buffer
 from .errors import TerminalError, TerminalErrorKind
+from braid.tools import ToolCall
 from braid.fp import Result, Ok
 from . import errors
 
@@ -284,3 +287,40 @@ def input_line(
         used += cells
     column = prompt_width + cursor_width + 1
     return prompt + visible, column
+
+
+def format_approval_prompt(tool_call: ToolCall) -> str:
+    """Format a tool call for review before execution.
+
+    Args:
+        tool_call: Requested tool and its JSON arguments.
+
+    Returns:
+        A styled prompt with escaped arguments and denial as the default.
+    """
+    ### escape tool-supplied text before adding terminal colours ###
+    name = dumps(tool_call.name)[1:-1]
+    args = [(dumps(key)[1:-1], value) for key, value in tool_call.args.items()]
+    key_width = max((len(key) for key, _ in args), default=0)
+    reset = "\x1b[0m"
+
+    def format_arg(i: int, key: str, value: Any) -> str:
+        """Align one argument and mark the last branch of the tree."""
+        branch = "└─" if i == len(args) - 1 else "├─"
+        return (
+            f"  \x1b[2m{branch}{reset} \x1b[36m{key:<{key_width}}{reset}"
+            f" : {dumps(value)}"
+        )
+
+    ### compose the approval prompt ###
+    header = f"\x1b[1;35m/\\/\\/\\  permission required{reset}"
+    tool = f"  \x1b[1;33m{name}{reset}"
+    arg_lines = [format_arg(i, key, value) for i, (key, value) in enumerate(args)]
+    footer = f"\x1b[32m[y]{reset} allow    \x1b[1;31m[N]{reset} deny"
+    return "\n".join([header, "", tool, *arg_lines, "", footer])
+
+
+#    __   _,_ /_ __,
+#  _(_/__(_/_/_)(_/(_
+#   _/_
+#  (/
