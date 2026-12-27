@@ -31,6 +31,7 @@ type ApprovalPoll = Callable[[], ApprovalRequest | None]
 class ApprovalChannel:
     decide: DecisionCapability
     poll_approval: ApprovalPoll
+    close: Callable[[], None]
 
 
 #    __   _,_ /_ __,
