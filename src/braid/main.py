@@ -123,7 +123,6 @@ def make_tools_capability(
 def main_loop(
     consume_interrupt: InterruptConsumer,
     launch_worker: WorkerLauncher,
-    approval_channel: ApprovalChannel,
     state: State,
     terminal_assets: TerminalAssets,
     agent: Agent,
@@ -226,6 +225,7 @@ def main_loop(
 
         ### create a cancellation event for the LLM request ###
         cancellation_event = Event()
+        approval_channel: ApprovalChannel = approval.make_approval_channel()
 
         ### prepare the throbber ###
         animate = output.make_animator(
@@ -244,6 +244,28 @@ def main_loop(
             consume_interrupt=consume_interrupt,
         )
 
+        ### functions to abuse closure ###
+        def on_pending() -> Result[None, TerminalError]:
+            """"""
+            ### run the request for approval ###
+            request = approval_channel.poll_approval()
+
+            ### create a routine for both cases and run it ###
+            routine = animate if request is None else partial(handle_approval, request)
+            routine_result = routine()
+
+            ### homenise the result ###
+            homogenized_result = result.then(
+                routine_result,
+                Ok(None),
+            )
+
+            return homogenized_result
+
+        def request_cancellation() -> None:
+            cancellation_event.set()
+            approval_channel.close()
+
         ### create the agent invocation thunk ###
         is_cancelled: CancellationCheck = cancellation_event.is_set
         turn_capabilities = TurnCapabilities(
@@ -258,20 +280,20 @@ def main_loop(
         )
 
         ### run the model call without letting the worker write to the terminal ###
-        handle_result = launch_worker(agent_invocation, cancellation_event.set)
+        handle_result = launch_worker(agent_invocation, request_cancellation)
         if not result.is_ok(handle_result):
             status = f"Error: {handle_result.error.message}"
             return Bounce(lambda: _idle(current_state, status))
         handle = handle_result.value
 
         ### transition to the response awaiting loop ###
-        return Bounce(lambda: _busy(current_state, handle, animate, handle_approval))
+        return Bounce(lambda: _busy(current_state, handle, on_pending, animate))
 
     def _busy(
         current_state: State,
         handle: WorkerHandle[State, AgentError],
+        on_pending: Callable[[], Result[None, TerminalError]],
         animate: Callable[[], Result[int, TerminalError]],
-        handle_approval: Callable[[ApprovalRequest], Result[None, TerminalError]],
     ) -> Step[Result[None, TerminalError]]:
         """Poll for an outcome and give a pending interrupt priority.
 
@@ -299,19 +321,11 @@ def main_loop(
 
         ### here we are just waiting ###
         if outcome is None:
-            request = approval_channel.poll_approval()
-            routine = animate if request is None else partial(handle_approval, request)
-            routine_result = routine()
-            homogenized_result = result.then(
-                routine_result,
-                Ok(None),
-            )
+            homogenized_result = on_pending()
             if not result.is_ok(homogenized_result):
                 return Done(homogenized_result)
 
-            return Bounce(
-                lambda: _busy(current_state, handle, animate, handle_approval)
-            )
+            return Bounce(lambda: _busy(current_state, handle, on_pending, animate))
 
         if not result.is_ok(outcome):
             return Bounce(
@@ -376,7 +390,6 @@ def run_session(resources: Resources) -> Result[None, TerminalError | AgentError
         AgentError if the last worker fails to stop in time. A shutdown
         timeout takes priority when both operations return errors.
     """
-    approval_channel: ApprovalChannel = approval.make_approval_channel()
 
     def _build_session_capabilities(
         executor: ThreadPoolExecutor,
@@ -433,7 +446,6 @@ def run_session(resources: Resources) -> Result[None, TerminalError | AgentError
             run_chat = partial(
                 main_loop,
                 launch_worker=launch_worker,
-                approval_channel=approval_channel,
                 state=resources.state,
                 terminal_assets=resources.assets.terminal_assets,
                 agent=agent,
