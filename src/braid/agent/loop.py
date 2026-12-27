@@ -68,6 +68,9 @@ def run_turn(
     """
     ### 1. Prepare the turn (pure) ###
     pending_state: State = transitions.prepare_turn(state, prompt)
+    execute_tools: ToolsCapability = session_capabilities.tools_factory(
+        turn_capabilities.decide
+    )
 
     def _turn(current_state: State, remaining: int) -> Step[Result[State, AgentError]]:
         """Advance the agent by at most one model request.
@@ -122,9 +125,7 @@ def run_turn(
         reply = reply_result.value
 
         ### 2.2. process the reply (impure) ###
-        new_state = process_reply(
-            current_state, session_capabilities.execute_tools, reply
-        )
+        new_state = process_reply(current_state, execute_tools, reply)
 
         ### 2.2. base case check [no tool calls] (pure) ###
         if len(reply.tools) == 0:

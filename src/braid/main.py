@@ -13,11 +13,13 @@ from braid.agent import (
     SessionCapabilities,
     CancellationCheck,
     TurnCapabilities,
+    ToolsCapability,
     AgentInvocation,
     AgentError,
     WorkerHandle,
     WorkerLauncher,
 )
+from braid.agent.capabilities import ToolsCapabilityFactory
 from braid.terminal import (
     TerminalError,
     TerminalAssets,
@@ -31,8 +33,8 @@ from braid.permissions import (
     middleware,
     approval,
     ApprovalChannel,
-    ApprovalPoll,
     ApprovalRequest,
+    DecisionCapability,
 )
 from braid.fp import result, Result, Ok, Step, Done, Bounce, trampoline
 from braid.session import commands, Command, ControlCommand, Submit
@@ -42,6 +44,7 @@ from braid.tools import execution
 from braid.llm import request
 
 from braid.permissions import PermissionMatrix, Permission
+from braid.tools.model import ToolRunner
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 HELP_MESSAGE = "Commands: help, exit, quit | Scroll: Ctrl-K up, Ctrl-J down"
@@ -106,10 +109,21 @@ def _handle_approval(
     return response
 
 
+def make_tools_capability(
+    executor: ThreadPoolExecutor,
+    matrix: PermissionMatrix,
+    runner: ToolRunner,
+    decide: DecisionCapability,
+) -> ToolsCapability:
+    """"""
+    guarded_runner = middleware.with_permissions(matrix, decide, runner)
+    return partial(execution.run_tool_calls_for_llm, executor, guarded_runner)
+
+
 def main_loop(
     consume_interrupt: InterruptConsumer,
     launch_worker: WorkerLauncher,
-    poll_approval: ApprovalPoll,
+    approval_channel: ApprovalChannel,
     state: State,
     terminal_assets: TerminalAssets,
     agent: Agent,
@@ -232,7 +246,10 @@ def main_loop(
 
         ### create the agent invocation thunk ###
         is_cancelled: CancellationCheck = cancellation_event.is_set
-        turn_capabilities = TurnCapabilities(is_cancelled=is_cancelled)
+        turn_capabilities = TurnCapabilities(
+            is_cancelled=is_cancelled,
+            decide=approval_channel.decide,
+        )
         agent_invocation: AgentInvocation = partial(
             agent,
             turn_capabilities,
@@ -282,7 +299,7 @@ def main_loop(
 
         ### here we are just waiting ###
         if outcome is None:
-            request = poll_approval()
+            request = approval_channel.poll_approval()
             routine = animate if request is None else partial(handle_approval, request)
             routine_result = routine()
             homogenized_result = result.then(
@@ -384,21 +401,15 @@ def run_session(resources: Resources) -> Result[None, TerminalError | AgentError
             execution.run_tool_call_for_llm,
             resources.tools,
         )
-        guarded_runner = middleware.with_permissions(
+        tools_factory: ToolsCapabilityFactory = partial(
+            make_tools_capability,
+            executor,
             permission_matrix,
-            approval_channel.decide,
             tool_runner,
         )
-
-        execute_tools = partial(
-            execution.run_tool_calls_for_llm,
-            executor,
-            guarded_runner,
-        )
-
         return SessionCapabilities(
             request_reply=request_reply,
-            execute_tools=execute_tools,
+            tools_factory=tools_factory,
         )
 
     ### introduce the executor context ###
@@ -422,7 +433,7 @@ def run_session(resources: Resources) -> Result[None, TerminalError | AgentError
             run_chat = partial(
                 main_loop,
                 launch_worker=launch_worker,
-                poll_approval=approval_channel.poll_approval,
+                approval_channel=approval_channel,
                 state=resources.state,
                 terminal_assets=resources.assets.terminal_assets,
                 agent=agent,
