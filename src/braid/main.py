@@ -23,12 +23,12 @@ permission_matrix: PermissionMatrix = {
 def main() -> int:
     """Run the interactive CLI and return its exit code."""
     ### bootstrap the application ###
-    startup_results = startup.bootstrap()
-    if not result.is_ok(startup_results):
-        error = startup_results.error
+    startup_result = startup.bootstrap()
+    if not result.is_ok(startup_result):
+        error = startup_result.error
         print(f"Startup failed: {error.message}", file=stderr)
         return 1
-    resources = startup_results.value
+    resources = startup_result.value
 
     ### check for interactive terminal ###
     if not stdout.isatty():
@@ -36,7 +36,7 @@ def main() -> int:
         return 1
 
     ### run the session ###
-    session_result = runtime.run_session(resources, permission_matrix)
+    session_result = runtime.run(resources, permission_matrix)
 
     ### handle the result ###
     if not result.is_ok(session_result):

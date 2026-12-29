@@ -20,12 +20,12 @@ from braid.fp import Result
 from . import wiring, repl
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
-MAX_WORKER_THREADS = 1
-SHUTDOWN_TIMEOUT = 5.0
+MAX_TOOL_WORKERS = 1
+WORKER_JOIN_TIMEOUT = 5.0
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def run_session(
+def run(
     resources: Resources, permission_matrix: PermissionMatrix
 ) -> Result[None, TerminalError | AgentError]:
     """Run one chat session with a shared tool executor and a turn launcher.
@@ -44,7 +44,7 @@ def run_session(
     """
 
     ### introduce the executor context ###
-    with ThreadPoolExecutor(max_workers=MAX_WORKER_THREADS) as executor:
+    with ThreadPoolExecutor(max_workers=MAX_TOOL_WORKERS) as executor:
         ### compose the agent and tools ###
         agent: Agent = wiring.make_session_agent(executor, resources, permission_matrix)
 
@@ -73,7 +73,7 @@ def run_session(
             )
 
         ### run the terminal loop with a worker thread ###
-        return worker.with_worker(run_terminal, timeout=SHUTDOWN_TIMEOUT)
+        return worker.with_worker(run_terminal, timeout=WORKER_JOIN_TIMEOUT)
 
 
 #    __   _,_ /_ __,
