@@ -6,7 +6,6 @@ from threading import Event
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.agent import (
-    CancellationCheck,
     TurnCapabilities,
     AgentInvocation,
     WorkerLauncher,
@@ -44,7 +43,26 @@ def launch_turn(
     state: State,
     prompt: str,
 ) -> Result[TurnHandle, AgentError]:
-    """ """
+    """Launch a turn in the background with cooperative cancellation and approval
+    polling.
+    Does the following:
+        1. Creates a cancellation event and an approval channel.
+        2. Defines a request_cancellation function that sets the cancellation event
+             and closes the approval channel.
+        3. Creates a TurnCapabilities object with the cancellation and approval
+             capabilities.
+        4. Prepares an agent invocation with the turn capabilities, state, and prompt.
+        5. Launches the worker with the agent invocation and cancellation request.
+        6. Returns a TurnHandle with the poll, cancel, and poll_approval methods.
+    Args:
+        agent: The agent to run the turn.
+        launch_worker: The worker launcher to execute the turn.
+        state: The current conversation state.
+        prompt: The prompt for the turn.
+    Returns:
+        Result[TurnHandle, AgentError]: A result containing the TurnHandle on
+            success or an AgentError on failure.
+    """
     cancellation_event = Event()
     approval_channel: ApprovalChannel = approval.make_approval_channel()
 
