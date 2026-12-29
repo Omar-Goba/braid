@@ -1,4 +1,5 @@
 """Manage the terminal, turn worker and tool executor for one session."""
+
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
