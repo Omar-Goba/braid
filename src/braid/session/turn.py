@@ -1,3 +1,4 @@
+"""Launch a single agent turn and expose its controls to the REPL."""
 ### ~~~ GLOBAL IMPORTS ~~~ ##
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -20,12 +21,14 @@ from braid.fp import Result, result
 ### ~~~ TYPE DEFINITION ~~~ ###
 @dataclass(frozen=True, slots=True)
 class TurnHandle:
-    """Operations on one background turn.
+    """Controls for one background turn.
+
     Attributes:
-        poll: Wait up to the supplied seconds for the single outcome. Receiving
-            the outcome removes it from the queue. A timeout returns None.
-        cancel: Request cooperative cancellation of the turn.
-        poll_approval: Poll for a pending approval request, if any.
+        poll: Wait up to the given number of seconds for the outcome. A timeout
+            returns None. The caller can receive the outcome only once.
+        cancel: Request cancellation and deny unresolved approval requests.
+        poll_approval: Take the next approval request without blocking, or
+            return None if none is pending or the channel is closed.
     """
 
     poll: Callable[[float], Result[State, AgentError] | None]
@@ -43,33 +46,31 @@ def launch_turn(
     state: State,
     prompt: str,
 ) -> Result[TurnHandle, AgentError]:
-    """Launch a turn in the background with cooperative cancellation and approval
-    polling.
-    Does the following:
-        1. Creates a cancellation event and an approval channel.
-        2. Defines a request_cancellation function that sets the cancellation event
-             and closes the approval channel.
-        3. Creates a TurnCapabilities object with the cancellation and approval
-             capabilities.
-        4. Prepares an agent invocation with the turn capabilities, state, and prompt.
-        5. Launches the worker with the agent invocation and cancellation request.
-        6. Returns a TurnHandle with the poll, cancel, and poll_approval methods.
+    """Start a background turn with its own cancellation event and approval channel.
+
+    Each launch gets fresh resources so cancelling one turn leaves later turns
+    unaffected. The agent and the returned handle share those resources for
+    the lifetime of the turn.
+
     Args:
-        agent: The agent to run the turn.
-        launch_worker: The worker launcher to execute the turn.
-        state: The current conversation state.
-        prompt: The prompt for the turn.
+        agent: Agent configured for this session.
+        launch_worker: Start the prepared invocation and register its cleanup.
+        state: Committed conversation before the new prompt. The agent appends
+            the prompt when it prepares the first model request.
+        prompt: User text for this turn.
+
     Returns:
-        Result[TurnHandle, AgentError]: A result containing the TurnHandle on
-            success or an AgentError on failure.
+        Ok with a TurnHandle if the worker started, or Err if launch failed.
+        Poll the handle for the eventual success or failure of the turn.
     """
     cancellation_event = Event()
     approval_channel: ApprovalChannel = approval.make_approval_channel()
 
     def request_cancellation() -> None:
-        """
-        Request cooperative cancellation of the turn. This sets the cancellation
-        event and closes the approval channel to prevent further requests.
+        """Signal cancellation and release tools waiting for a decision.
+
+        Closing the channel denies pending and future requests for this turn.
+        A running tool or model request may still take time to finish.
         """
         cancellation_event.set()
         approval_channel.close()

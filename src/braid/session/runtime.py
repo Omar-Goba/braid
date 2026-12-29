@@ -1,3 +1,4 @@
+"""Manage the terminal, turn worker and tool executor for one session."""
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -17,7 +18,9 @@ from braid.agent import (
 from braid.permissions import PermissionMatrix
 from braid.startup import Resources
 from braid.fp import Result
-from . import wiring, repl
+from .turn import TurnLauncher
+from .wiring import make_turn_launcher, make_session_agent
+from .repl import run as repl_run
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 MAX_TOOL_WORKERS = 1
@@ -28,38 +31,41 @@ WORKER_JOIN_TIMEOUT = 5.0
 def run(
     resources: Resources, permission_matrix: PermissionMatrix
 ) -> Result[None, TerminalError | AgentError]:
-    """Run one chat session with a shared tool executor and a turn launcher.
+    """Run an interactive session on the main thread.
 
-    Restore the terminal before attempting worker cleanup. The worker join
-    has a timeout. Exiting the executor can still wait for outstanding tools.
+    Restore the interrupt handler and screen before waiting for the last
+    worker so a slow shutdown leaves the terminal usable. The join timeout
+    bounds the worker wait. The executor can still wait for running tools.
 
     Args:
-        resources: Initial state, client, assets and tools assembled at startup.
-        permission_matrix: Permissions for the session's tools.
+        resources: Initial conversation, client, assets and registered tools.
+        permission_matrix: Per-tool policy shared by all turns in this session.
 
     Returns:
-        Ok(None) on normal exit, a TerminalError on terminal failure, or an
-        AgentError if the last worker fails to stop in time. A shutdown
-        timeout takes priority when both operations return errors.
+        Ok(None) on normal exit or Err with a terminal or worker cleanup
+        error. A worker timeout takes priority over a returned terminal error.
     """
 
     ### introduce the executor context ###
     with ThreadPoolExecutor(max_workers=MAX_TOOL_WORKERS) as executor:
-        agent: Agent = wiring.make_session_agent(executor, resources, permission_matrix)
+        agent: Agent = make_session_agent(executor, resources, permission_matrix)
 
         def run_terminal(launch_worker: WorkerLauncher) -> Result[None, TerminalError]:
-            """Run the chat loop on the alternate screen with temporary SIGINT handling.
+            """Bind the turn launcher and run the REPL on the alternate screen.
+
             Args:
-                launch_worker: Session launcher to bind to the chat loop.
+                launch_worker: Start a worker and register it for session cleanup.
+
             Returns:
-                The terminal loop's result, or an error entering or restoring the screen.
+                The REPL result or an error entering or restoring the screen.
+                A restoration error takes priority over a returned REPL error.
             """
+            turn_launcher: TurnLauncher = make_turn_launcher(agent, launch_worker)
             run_chat = partial(
-                repl.run,
-                launch_worker=launch_worker,
+                repl_run,
+                turn_launcher=turn_launcher,
                 state=resources.state,
                 terminal_assets=resources.assets.terminal_assets,
-                agent=agent,
             )
             return screen.with_alternate_screen(
                 lambda: keyboard.with_interrupts(run_chat)

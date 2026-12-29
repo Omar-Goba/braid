@@ -1,3 +1,8 @@
+"""Immutable records for the session model.
+
+The interactive REPL currently tracks its phases through functions in
+session.repl. It keeps the active turn's controls in a separate TurnHandle.
+"""
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
 
@@ -9,12 +14,11 @@ from braid.conversation import State
 ### ~~~ TYPE DEFINITIONS ~~~ ###
 @dataclass(frozen=True, slots=True)
 class ActiveRequest:
-    """Identity and model context for one in-progress request.
+    """Identity and conversation context for one pending request.
 
     Attributes:
-        request_id: Identifier unique within this session, used to match replies.
-        prepared: Conversation with the submitted user message already appended.
-            A successful reply completes this exact state.
+        request_id: Identifier used to match a reply within this session.
+        prepared: Conversation including the user prompt for this request.
     """
 
     request_id: int
@@ -23,17 +27,15 @@ class ActiveRequest:
 
 @dataclass(frozen=True, slots=True)
 class Idle:
-    """Session phase in which a new turn may be submitted."""
+    """Session phase that accepts a new submission."""
 
 
 @dataclass(frozen=True, slots=True)
 class Busy:
-    """Session phase with one active request.
-
-    Editing and scrolling remain available while submission is disabled.
+    """Session phase with one request in progress.
 
     Attributes:
-        active: Identity and model context for the in-progress request.
+        active: Request whose reply the session is awaiting.
     """
 
     active: ActiveRequest
@@ -41,7 +43,7 @@ class Busy:
 
 @dataclass(frozen=True, slots=True)
 class Stopping:
-    """Session phase in which shutdown is in progress."""
+    """Session phase for shutdown after submissions stop."""
 
 
 # Exactly one phase applies at a time; only Busy carries an active request.
@@ -50,26 +52,26 @@ type Phase = Idle | Busy | Stopping
 
 @dataclass(frozen=True, slots=True)
 class Session:
-    """Immutable state for a single session.
+    """Snapshot of a session's conversation, activity and terminal view.
 
-    Pure transitions produce replacement values. The runtime owns threads,
-    queues, clients and clocks.
+    The conversation records committed model context. The view can also
+    include pending turns and failed requests. The runtime owns live resources
+    such as threads, clients and approval channels.
 
     Attributes:
-        session_id: Stable identifier used to route this session's work and views.
-        conversation: Committed model context through the last successful turn.
-        turns: Submitted turns in display order, including pending and failed ones.
-        phase: Current session phase, which determines what actions are allowed.
-        next_request_id: The next request_id to assign to a new turn. Increments on each
-            submission.
-        revision: Increasing view revision within that session, used to identify
-            changes rather than measure elapsed time.
-        draft: Current editable input and cursor position.
-        size: Current terminal size, used to wrap and scroll the draft.
-        scroll: Requested transcript offset in wrapped rows from the bottom.
-            Zero follows the latest content; positive values show older content.
-        notice: Transient help or notification text, or None when absent. Persistent
-            request failures remain attached to their corresponding turns.
+        session_id: Stable identifier for routing work and views to this session.
+        conversation: Model context through the last successful turn.
+        turns: Submitted turns in display order, including any pending or failed
+            turns.
+        phase: Whether the session is idle, busy or stopping.
+        next_request_id: Identifier reserved for the next submission.
+        revision: Increasing version number for the session view.
+        draft: Editable input and cursor position.
+        size: Terminal dimensions used for layout.
+        scroll: Offset in wrapped rows above the bottom of the transcript.
+            Zero follows the latest content.
+        notice: Transient help or status text, or None if there is no notice.
+            Each turn carries its own failure details.
     """
 
     session_id: str

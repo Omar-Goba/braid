@@ -1,4 +1,4 @@
-"""Session state and request lifecycle models."""
+"""Coordinate interactive sessions, from command parsing to turn cleanup."""
 
 from .model import ActiveRequest, Idle, Busy, Stopping, Phase, Session
 from .commands import Command, ControlCommand, Submit

@@ -1,3 +1,4 @@
+"""Bind session resources and defer approval decisions to each turn."""
 ### ~~~ GLOBAL IMPORTS ~~~ ##
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -25,14 +26,17 @@ def _make_tools_capability(
     runner: ToolRunner,
     decide: DecisionCapability,
 ) -> ToolsCapability:
-    """Create a ToolsCapability that runs tool calls with permission checks.
+    """Bind the current turn's approval callback to the tool runner.
+
     Args:
-        executor (ThreadPoolExecutor): The executor to run tool calls.
-        matrix (PermissionMatrix): The permission matrix to check permissions.
-        runner (ToolRunner): The tool runner to execute tool calls.
-        decide (DecisionCapability): The decision capability to make permission decisions.
+        executor: Tool executor shared by the session.
+        matrix: Policy that allows, denies or requests approval for each tool.
+        runner: Execute a single permitted call.
+        decide: Request a decision for a call whose policy is ASK.
+
     Returns:
-        ToolsCapability: A ToolsCapability that runs tool calls with permission checks.
+        A callable that waits for the batch and returns results in input order.
+        Each denied call produces a tool error with its original call ID.
     """
     guarded_runner = middleware.with_permissions(matrix, decide, runner)
     return partial(execution.run_tool_calls_for_llm, executor, guarded_runner)
@@ -43,21 +47,20 @@ def _make_session_capabilities(
     resources: Resources,
     permission_matrix: PermissionMatrix,
 ) -> SessionCapabilities:
-    """
-    helper method to build the session capabilities with the executor and tools
+    """Prepare the model request and tool factory shared by all turns.
+
+    The client, tool registry, executor and policy live for the session.
+    The factory takes a decision callback when a turn starts so tool calls
+    use that turn's approval channel, even after a previous turn was cancelled.
+
     Args:
-        executor (ThreadPoolExecutor): The executor to run tool calls.
-        resources (Resources): The resources to use for the session.
-        permission_matrix (PermissionMatrix): The permission matrix to check permissions.
+        executor: Session executor for tool calls.
+        resources: Startup resources that supply the client and tool registry.
+        permission_matrix: Policy for calls to registered tools.
+
     Returns:
-        SessionCapabilities: A dataclass containing the request_reply and
-        tools_factory functions.
-    Notes:
-        Tool execution is constructed in two stages because its dependencies have
-        different lifetimes. The executor, tool registry and permission matrix are
-        shared across the session, while the decision capability belongs to an
-        individual turn. Deferring its binding ensures each turn uses its own approval
-        channel and can be cancelled independently.
+        Session capabilities for requesting a reply and building a callable
+        that runs tool batches for a single turn.
     """
     ### build the request reply ###
     request_reply = partial(
@@ -89,15 +92,15 @@ def make_session_agent(
     resources: Resources,
     permission_matrix: PermissionMatrix,
 ) -> Agent:
-    """Create an Agent that can handle a session with the given executor and resources.
+    """Build an agent that can serve successive turns in one session.
 
     Args:
-        executor (ThreadPoolExecutor): The executor to run tool calls.
-        resources (Resources): The resources to use for the session.
-        permission_matrix (PermissionMatrix): The permission matrix to check permissions.
+        executor: Session executor for tool calls.
+        resources: Startup resources that supply the client and tool registry.
+        permission_matrix: Policy shared across the session's turns.
 
     Returns:
-        Agent: An Agent that can handle a session with the given executor and resources.
+        An agent that accepts turn capabilities, conversation state and a prompt.
     """
     session_capabilities = _make_session_capabilities(
         executor, resources, permission_matrix
@@ -107,15 +110,15 @@ def make_session_agent(
 
 
 def make_turn_launcher(agent: Agent, launch_worker: WorkerLauncher) -> TurnLauncher:
-    """
-    Create a TurnLauncher that can launch turns with the given agent and worker
-    launcher.
+    """Bind the session's agent and worker launcher for the REPL.
+
     Args:
-        agent (Agent): The agent to use for the turn.
-        launch_worker (WorkerLauncher): The worker launcher to use for the turn.
+        agent: Agent shared by turns in this session.
+        launch_worker: Start a worker and register it for session cleanup.
+
     Returns:
-        TurnLauncher: A TurnLauncher that can launch turns with the given agent and
-        worker launcher.
+        A callable that takes the committed conversation and a new prompt.
+        Each call starts a turn and returns a handle or a launch error.
     """
     return partial(
         launch_turn,

@@ -1,18 +1,10 @@
+"""Read commands, present tool approvals and follow one turn at a time."""
+
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from collections.abc import Callable
 from functools import partial
-from threading import Event
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.agent import (
-    CancellationCheck,
-    TurnCapabilities,
-    AgentInvocation,
-    WorkerLauncher,
-    WorkerHandle,
-    AgentError,
-    Agent,
-)
 from braid.terminal import (
     InterruptConsumer,
     input as keyboard,
@@ -21,10 +13,11 @@ from braid.terminal import (
     layout,
     output,
 )
-from braid.permissions import ApprovalRequest, ApprovalChannel, approval
 from braid.fp import trampoline, Result, result, Bounce, Step, Done, Ok
 from .commands import ControlCommand, parse_command, Command, Submit
 from braid.conversation import state as history, State, Role
+from braid.permissions import ApprovalRequest
+from .turn import TurnLauncher, TurnHandle
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 HELP_MESSAGE = "Commands: help, exit, quit | Scroll: Ctrl-K up, Ctrl-J down"
@@ -37,22 +30,20 @@ def _handle_approval(
     terminal_assets: TerminalAssets,
     consume_interrupt: InterruptConsumer,
 ) -> Result[None, TerminalError]:
-    """
-    Handle an approval request by formatting the prompt, rendering the frame, and
-    reading the user's decision. The function constructs a redraw partial to update
-    the terminal display while waiting for user input. It then responds to the
-    approval request based on the user's decision or a default value if the user
-    does not provide input.
+    """Ask for permission to run one tool and send the decision to the caller.
+
+    Only a single y or Y approves the call. Empty input, EOF and Ctrl-C at
+    the prompt deny this call. If terminal I/O fails, send a denial before
+    returning the error so the tool can stop waiting.
+
     Args:
-        request (ApprovalRequest): The approval request to handle.
-        display_state (State): The current state of the conversation to display.
-        terminal_assets (TerminalAssets): The assets used in the terminal.
-        consume_interrupt (InterruptConsumer): A callable that checks for a pending
-            interrupt and clears it before each poll.
+        request: Tool call and the callback that receives the decision.
+        display_state: Conversation including the provisional user message.
+        terminal_assets: Banner and prompt markers for redraws.
+        consume_interrupt: Check for and clear a pending Ctrl-C while reading.
+
     Returns:
-        Result[None, TerminalError]: Ok(None) if the approval request is handled
-            successfully, or a TerminalError if there is an error during rendering
-            or user input.
+        Ok(None) after either decision, or Err with the terminal failure.
     """
     ### Format the approval prompt ###
     formatted_prompt = layout.format_approval_prompt(request.tool_call)
@@ -80,15 +71,15 @@ def _handle_approval(
 
 def run(
     consume_interrupt: InterruptConsumer,
-    launch_worker: WorkerLauncher,
+    turn_launcher: TurnLauncher,
     state: State,
     terminal_assets: TerminalAssets,
-    agent: Agent,
 ) -> Result[None, TerminalError]:
-    """Run the terminal state machine for one session.
+    """Run the interactive loop for one session.
 
-    Only a successful, uninterrupted turn replaces the conversation. A launch
-    failure or a worker error returns to idle with a status message.
+    Only an uninterrupted success replaces the committed conversation.
+    Launch and turn failures return to idle with an error message. While a
+    turn is pending, the loop handles tool approvals between outcome polls.
 
        quit / Ctrl-C          prompt                started
         DONE ◄────────── IDLE ───────────────────► SUBMIT ──────► BUSY
@@ -100,15 +91,15 @@ def run(
                           └─ Discard result ────────────────── CANCELLING
 
     Args:
-        consume_interrupt: Report and clear a pending Ctrl-C.
-        launch_worker: Start a prepared turn and register it for session cleanup.
-        state: Initial conversation for the session.
-        terminal_assets: Banner, prompt markers and throbber settings.
-        agent: Agent with this session's model and tool capabilities bound.
+        consume_interrupt: Check for and clear a pending Ctrl-C.
+        turn_launcher: Start a turn from a conversation and a prompt, returning
+            a handle for polling, cancellation and approval requests.
+        state: Committed conversation at session start.
+        terminal_assets: Banner, prompt markers and throbber timing and frames.
 
     Returns:
-        Ok(None) on quit, end of input or an idle interrupt. A terminal failure
-        ends the loop with an Err containing the terminal error.
+        Ok(None) on quit, EOF or Ctrl-C at the idle prompt. A terminal
+        failure ends the loop with Err.
     """
     ### initialize the status message ###
     throbber = terminal_assets.throbber
@@ -117,15 +108,15 @@ def run(
     def _idle(
         current_state: State, current_status: str
     ) -> Step[Result[None, TerminalError]]:
-        """Read a command or prompt while showing the current conversation.
+        """Read one line and dispatch a command or a new prompt.
 
         Args:
             current_state: Last committed conversation.
-            current_status: Help text or an error to show above the prompt.
+            current_status: Help text, an error message or an empty string.
 
         Returns:
-            A step that stays idle, submits a prompt, exits successfully or
-            reports a terminal error.
+            A step that stays idle for help or blank input, submits a prompt,
+            or ends the session on quit, interruption, EOF or terminal failure.
         """
         ### prepare a useful partial ###
         redraw = partial(
@@ -157,18 +148,19 @@ def run(
     def _submit(
         current_state: State, user_input: str
     ) -> Step[Result[None, TerminalError]]:
-        """Display a provisional prompt and launch one cancellable turn.
+        """Start a turn and prepare the display while its outcome is pending.
 
-        Each submission gets its own cancellation event. The agent receives the
-        committed conversation and the prompt separately.
+        Keep the last committed conversation available for cancellation or
+        failure. The provisional view includes the prompt so the user can
+        see it during animation and tool approval.
 
         Args:
-            current_state: Conversation before submission.
-            user_input: Original prompt text.
+            current_state: Committed conversation before this submission.
+            user_input: Prompt text with its original spacing and case.
 
         Returns:
-            A step that enters busy, returns to idle on interruption or launch
-            failure, or ends the loop on a rendering error.
+            A step that enters busy, returns to idle on an early interrupt
+            or launch failure, or ends the session on a rendering error.
         """
         ### capture an interruption asap and go back to idle ###
         if consume_interrupt():
@@ -181,10 +173,6 @@ def run(
             Role.USER,
         )
 
-        ### create a cancellation event for the LLM request ###
-        cancellation_event = Event()
-        approval_channel: ApprovalChannel = approval.make_approval_channel()
-
         ### prepare the throbber ###
         animate = output.make_animator(
             terminal_assets,
@@ -193,6 +181,13 @@ def run(
         drawn = animate()
         if not result.is_ok(drawn):
             return Done(drawn)
+
+        ### run the turn launcher ###
+        turn_handle_result = turn_launcher(current_state, user_input)
+        if not result.is_ok(turn_handle_result):
+            status = f"Error: {turn_handle_result.error.message}"
+            return Bounce(lambda: _idle(current_state, status))
+        turn_handle = turn_handle_result.value
 
         ### prepare the handler for approval requests ###
         handle_approval = partial(
@@ -204,9 +199,14 @@ def run(
 
         ### functions to abuse closure ###
         def on_pending() -> Result[None, TerminalError]:
-            """"""
+            """Handle one waiting approval or advance the throbber one frame.
+
+            Returns:
+                Ok(None) after handling the request or drawing the frame,
+                or Err if terminal input or rendering fails.
+            """
             ### run the request for approval ###
-            request = approval_channel.poll_approval()
+            request = turn_handle.poll_approval()
 
             ### create a routine for both cases and run it ###
             routine = animate if request is None else partial(handle_approval, request)
@@ -220,61 +220,39 @@ def run(
 
             return homogenized_result
 
-        def request_cancellation() -> None:
-            cancellation_event.set()
-            approval_channel.close()
-
-        ### create the agent invocation thunk ###
-        is_cancelled: CancellationCheck = cancellation_event.is_set
-        turn_capabilities = TurnCapabilities(
-            is_cancelled=is_cancelled,
-            decide=approval_channel.decide,
-        )
-        agent_invocation: AgentInvocation = partial(
-            agent,
-            turn_capabilities,
-            current_state,
-            user_input,
-        )
-
-        ### run the model call without letting the worker write to the terminal ###
-        handle_result = launch_worker(agent_invocation, request_cancellation)
-        if not result.is_ok(handle_result):
-            status = f"Error: {handle_result.error.message}"
-            return Bounce(lambda: _idle(current_state, status))
-        handle = handle_result.value
-
         ### transition to the response awaiting loop ###
-        return Bounce(lambda: _busy(current_state, handle, on_pending, animate))
+        return Bounce(lambda: _busy(current_state, turn_handle, on_pending, animate))
 
     def _busy(
         current_state: State,
-        handle: WorkerHandle[State, AgentError],
+        turn_handle: TurnHandle,
         on_pending: Callable[[], Result[None, TerminalError]],
         animate: Callable[[], Result[int, TerminalError]],
     ) -> Step[Result[None, TerminalError]]:
-        """Poll for an outcome and give a pending interrupt priority.
+        """Poll the active turn and give Ctrl-C priority over its outcome.
 
-        An interrupt discards an outcome already received. If the turn is still
-        pending, request cancellation and wait for its outcome in cancelling.
+        If an interrupt and an outcome arrive together, discard the outcome.
+        If the turn is still pending, request cancellation and wait for it
+        to finish before accepting another prompt.
 
         Args:
-            current_state: Conversation before this turn.
-            handle: Operations for polling and cancelling the current worker.
-            animate: Draw the next frame while waiting.
+            current_state: Conversation to keep if the turn fails or is cancelled.
+            turn_handle: Operations for the active turn.
+            on_pending: Handle an approval or animate after a poll times out.
+            animate: Draw the throbber while cancellation is pending.
 
         Returns:
-            A step that continues polling, waits for cancellation, returns to
-            idle with the appropriate conversation, or reports a rendering error.
+            A step that polls again, waits for cancellation, returns to idle
+            with the chosen conversation, or ends the session on terminal error.
         """
         ### poll the results if ready ###
-        outcome = handle.poll(timeout)
+        outcome = turn_handle.poll(timeout)
 
         ### check for interruptions ###
         if consume_interrupt():
             if outcome is None:
-                handle.cancel()
-                return Bounce(lambda: _cancelling(current_state, handle, animate))
+                turn_handle.cancel()
+                return Bounce(lambda: _cancelling(current_state, turn_handle, animate))
             return Bounce(lambda: _idle(current_state, ""))
 
         ### here we are just waiting ###
@@ -283,7 +261,9 @@ def run(
             if not result.is_ok(homogenized_result):
                 return Done(homogenized_result)
 
-            return Bounce(lambda: _busy(current_state, handle, on_pending, animate))
+            return Bounce(
+                lambda: _busy(current_state, turn_handle, on_pending, animate)
+            )
 
         if not result.is_ok(outcome):
             return Bounce(
@@ -297,25 +277,25 @@ def run(
 
     def _cancelling(
         current_state: State,
-        handle: WorkerHandle[State, AgentError],
+        turn_handle: TurnHandle,
         animate: Callable[[], Result[int, TerminalError]],
     ) -> Step[Result[None, TerminalError]]:
-        """Wait for the cancelled turn to finish and discard its outcome.
+        """Wait for a cancelled turn to finish and discard its outcome.
 
-        Consume repeated interrupts while waiting. Each timeout advances the
-        throbber. Polling continues until an outcome arrives or rendering fails.
+        Consume repeated interrupts and advance the throbber on each timeout.
+        Cancellation has already closed the turn's approval channel.
 
         Args:
-            current_state: Conversation to restore when the turn finishes.
-            handle: Worker that has already received a cancellation request.
+            current_state: Committed conversation to restore when the turn ends.
+            turn_handle: Handle for the turn that received the cancellation request.
             animate: Draw the next frame while waiting.
 
         Returns:
-            A step that keeps waiting, returns to idle with the original
-            conversation, or ends the loop on a rendering error.
+            A step that keeps waiting, resumes idle with the previous
+            conversation, or ends the session on a rendering error.
         """
         ### poll the results if ready ###
-        outcome = handle.poll(timeout)
+        outcome = turn_handle.poll(timeout)
 
         ### consume any repeated interrupts ###
         _ = consume_interrupt()
@@ -327,7 +307,7 @@ def run(
             if not result.is_ok(animate_result):
                 return Done(animate_result)
 
-            return Bounce(lambda: _cancelling(current_state, handle, animate))
+            return Bounce(lambda: _cancelling(current_state, turn_handle, animate))
 
         return Bounce(lambda: _idle(current_state, ""))
 
