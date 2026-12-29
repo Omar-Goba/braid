@@ -7,44 +7,35 @@ from threading import Event
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.agent import (
-    worker,
-    loop,
-    Agent,
-    SessionCapabilities,
     CancellationCheck,
     TurnCapabilities,
-    ToolsCapability,
     AgentInvocation,
-    AgentError,
-    WorkerHandle,
     WorkerLauncher,
+    WorkerHandle,
+    AgentError,
+    worker,
+    Agent,
 )
-from braid.agent.capabilities import ToolsCapabilityFactory
 from braid.terminal import (
-    TerminalError,
-    TerminalAssets,
     InterruptConsumer,
     input as keyboard,
+    TerminalAssets,
+    TerminalError,
     output,
     screen,
     layout,
 )
+from braid.session import ControlCommand, commands, Command, Submit, wiring
 from braid.permissions import (
-    middleware,
-    approval,
     ApprovalChannel,
     ApprovalRequest,
-    DecisionCapability,
+    approval,
 )
-from braid.fp import result, Result, Ok, Step, Done, Bounce, trampoline
-from braid.session import commands, Command, ControlCommand, Submit
-from braid.conversation import Role, State, state as history
-from braid.startup import Resources, bootstrap as startup
-from braid.tools import execution
-from braid.llm import request
+from braid.fp import trampoline, result, Result, Bounce, Step, Done, Ok
+from braid.conversation import state as history, State, Role
+from braid.startup import bootstrap as startup, Resources
 
 from braid.permissions import PermissionMatrix, Permission
-from braid.tools.model import ToolRunner
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 HELP_MESSAGE = "Commands: help, exit, quit | Scroll: Ctrl-K up, Ctrl-J down"
@@ -107,17 +98,6 @@ def _handle_approval(
     )
 
     return response
-
-
-def make_tools_capability(
-    executor: ThreadPoolExecutor,
-    matrix: PermissionMatrix,
-    runner: ToolRunner,
-    decide: DecisionCapability,
-) -> ToolsCapability:
-    """"""
-    guarded_runner = middleware.with_permissions(matrix, decide, runner)
-    return partial(execution.run_tool_calls_for_llm, executor, guarded_runner)
 
 
 def main_loop(
@@ -391,45 +371,10 @@ def run_session(resources: Resources) -> Result[None, TerminalError | AgentError
         timeout takes priority when both operations return errors.
     """
 
-    def _build_session_capabilities(
-        executor: ThreadPoolExecutor,
-    ) -> SessionCapabilities:
-        """
-        helper method to build the session capabilities with the executor and tools
-        Args:
-            executor: ThreadPoolExecutor to run tool calls concurrently.
-        Returns:
-            SessionCapabilities: A dataclass containing the request_reply and
-            execute_tools functions.
-        """
-        ### build the request reply ###
-        request_reply = partial(
-            request.request_reply,
-            resources.tools,
-            resources.client,
-        )
-
-        ### build the tool execution ###
-        tool_runner = partial(
-            execution.run_tool_call_for_llm,
-            resources.tools,
-        )
-        tools_factory: ToolsCapabilityFactory = partial(
-            make_tools_capability,
-            executor,
-            permission_matrix,
-            tool_runner,
-        )
-        return SessionCapabilities(
-            request_reply=request_reply,
-            tools_factory=tools_factory,
-        )
-
     ### introduce the executor context ###
     with ThreadPoolExecutor(max_workers=MAX_WORKER_THREADS) as executor:
         ### compose the agent and tools ###
-        session_capabilities = _build_session_capabilities(executor)
-        agent: Agent = loop.make_agent(session_capabilities)
+        agent: Agent = wiring.make_session_agent(executor, resources, permission_matrix)
 
         def run_terminal(
             launch_worker: WorkerLauncher,
