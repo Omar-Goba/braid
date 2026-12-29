@@ -73,13 +73,17 @@ def bootstrap() -> Result[Resources, StartupError]:
     raw_settings = raw_settings_result.value
 
     ### 2. parse the settings ###
-    settings_result: Result[Settings, StartupError] = config.parse_settings(raw_settings)
+    settings_result: Result[Settings, StartupError] = config.parse_settings(
+        raw_settings
+    )
     if not result.is_ok(settings_result):
         return settings_result
     settings: Settings = settings_result.value
 
     ### 3. load the assets ###
-    assets_result: Result[Assets, StartupError] = assets.load_assets(settings.assets_paths)
+    assets_result: Result[Assets, StartupError] = assets.load_assets(
+        settings.assets_paths
+    )
     if not result.is_ok(assets_result):
         return assets_result
     loaded_assets: Assets = assets_result.value
