@@ -6,7 +6,7 @@ import os
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .model import Assets, ConnectionSettings, Settings, Resources
 from .errors import StartupError, StartupErrorKind
-from braid.tools import Tool, ToolError, registry
+from braid.tools import Tool, ToolError, registry, paths
 from braid.conversation import state as history
 from braid.fp import result, Result, Ok
 from . import assets, config, errors
@@ -98,7 +98,10 @@ def bootstrap() -> Result[Resources, StartupError]:
     state = history.init_state(settings.configuration, loaded_assets.system_prompt)
 
     ### 6. build the tool registry ###
-    tool_registry_result: Result[list[Tool], ToolError] = registry.get_tool_registry()
+    tool_registry_result = result.bind(
+        paths.capture_cwd_resolver(),
+        registry.get_tool_registry,
+    )
     if not result.is_ok(tool_registry_result):
         return errors.create_startup_error(
             kind=StartupErrorKind.TOOL_LOAD_FAILURE,

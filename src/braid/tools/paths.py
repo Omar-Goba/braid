@@ -1,4 +1,5 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
@@ -8,7 +9,31 @@ from .errors import create_tool_error, ToolErrorKind, ToolError
 from braid.fp import Result, Ok
 
 
+### ~~~ TYPE DEFINITION ~~~ ###
+type PathResolver = Callable[[Path], Result[Path, ToolError]]
+
+
 ### ~~~ FUNCTIONS ~~~ ###
+def capture_cwd_resolver() -> Result[Path, ToolError]:
+    """
+    Captures the current working directory and returns a resolver function that
+    resolves paths relative to this directory. If the current working directory
+    cannot be determined, a ToolError is returned.
+    Returns:
+        Result[Path, ToolError]: An Ok result containing the resolver function if
+            successful, or an Err result containing a ToolError if the current
+            working directory cannot be determined.
+    """
+    try:
+        cwd = Path.cwd()
+        return Ok(cwd)
+    except OSError as e:
+        return create_tool_error(
+            kind=ToolErrorKind.INVALID_PATH,
+            message=f"Failed to capture current working directory: {e}",
+        )
+
+
 def resolve_workspace_path(
     workspace_root: Path, requested_path: Path
 ) -> Result[Path, ToolError]:

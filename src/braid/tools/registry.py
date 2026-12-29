@@ -2,21 +2,24 @@
 from typing import Any, get_type_hints
 from collections.abc import Callable
 from pydantic import TypeAdapter
+from functools import partial
+from pathlib import Path
 import inspect
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .errors import ToolError, ToolErrorKind
-from braid.fp import Result, Ok, result
 from .builtin import (
     get_current_time,
     list_directory,
-    read_file,
-    search_files,
     search_content,
+    search_files,
     git_status,
+    read_file,
     git_diff,
 )
+from .paths import resolve_workspace_path, PathResolver
+from .errors import ToolErrorKind, ToolError
+from braid.fp import Result, result, Ok
 from .model import Tool
 from . import errors
 
@@ -92,14 +95,14 @@ def construct_declaration(
     return result
 
 
-def get_tool_registry() -> Result[list[Tool], ToolError]:
+def get_tool_registry(cwd: Path) -> Result[list[Tool], ToolError]:
     """
     Returns a registry of available tools for the LLM, mapping tool names to their
     corresponding function and tool dictionary. The tools are defined in the
     `functions` list, and their names and tool dictionaries are generated using the
     `tool_builder` function.
     Args:
-        None
+        cwd (Path): The current working directory, which may be used by some tools.
     Returns:
         Result[list[Tool], ToolError]: A Result object containing either a list of
             Tool objects or a ToolError object if an error occurred.
@@ -114,6 +117,12 @@ def get_tool_registry() -> Result[list[Tool], ToolError]:
         git_status,
         git_diff,
     ]
+
+    ### construct the path resolver ###
+    path_resolver: PathResolver = partial(
+        resolve_workspace_path,
+        cwd,
+    )
 
     ### get the names ###
     names = [func.__name__ for func in functions]
