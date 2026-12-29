@@ -2,6 +2,7 @@
 
 from .model import ActiveRequest, Idle, Busy, Stopping, Phase, Session
 from .commands import Command, ControlCommand, Submit
+from .turn import TurnHandle, TurnLauncher
 from . import commands, repl, wiring, runtime
 
 __all__ = [
@@ -18,4 +19,7 @@ __all__ = [
     "repl",
     "wiring",
     "runtime",
+    "turn",
+    "TurnHandle",
+    "TurnLauncher",
 ]
