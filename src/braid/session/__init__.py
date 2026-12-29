@@ -2,7 +2,7 @@
 
 from .model import ActiveRequest, Idle, Busy, Stopping, Phase, Session
 from .commands import Command, ControlCommand, Submit
-from . import commands, repl, wiring
+from . import commands, repl, wiring, runtime
 
 __all__ = [
     "commands",
@@ -17,4 +17,5 @@ __all__ = [
     "Submit",
     "repl",
     "wiring",
+    "runtime",
 ]

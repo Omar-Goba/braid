@@ -1,31 +1,15 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
-from concurrent.futures import ThreadPoolExecutor
 from sys import stderr, stdout
-from functools import partial
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.agent import (
-    WorkerLauncher,
-    AgentError,
-    worker,
-    Agent,
-)
-from braid.terminal import (
-    input as keyboard,
-    TerminalError,
-    screen,
-)
-from braid.session import wiring, repl
-from braid.fp import result, Result
-from braid.startup import bootstrap as startup, Resources
+from braid.startup import bootstrap as startup
+from braid.session import runtime
+from braid.fp import result
 
-from braid.permissions import PermissionMatrix, Permission
-
-### ~~~ STATE MANAGEMENT ~~~ ###
-MAX_WORKER_THREADS = 1
-SHUTDOWN_TIMEOUT = 5.0
 
 ### ~~~ TMP ~~~ ###
+from braid.permissions import PermissionMatrix, Permission
+
 permission_matrix: PermissionMatrix = {
     "get_current_time": Permission.ALLOW,
     "list_directory": Permission.ALLOW,
@@ -36,54 +20,6 @@ permission_matrix: PermissionMatrix = {
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def run_session(resources: Resources) -> Result[None, TerminalError | AgentError]:
-    """Run one chat session with a shared tool executor and a turn launcher.
-
-    Restore the terminal before attempting worker cleanup. The worker join
-    has a timeout. Exiting the executor can still wait for outstanding tools.
-
-    Args:
-        resources: Initial state, client, assets and tools assembled at startup.
-
-    Returns:
-        Ok(None) on normal exit, a TerminalError on terminal failure, or an
-        AgentError if the last worker fails to stop in time. A shutdown
-        timeout takes priority when both operations return errors.
-    """
-
-    ### introduce the executor context ###
-    with ThreadPoolExecutor(max_workers=MAX_WORKER_THREADS) as executor:
-        ### compose the agent and tools ###
-        agent: Agent = wiring.make_session_agent(executor, resources, permission_matrix)
-
-        def run_terminal(
-            launch_worker: WorkerLauncher,
-        ) -> Result[None, TerminalError]:
-            """Run the chat loop on the alternate screen with temporary SIGINT handling.
-
-            Args:
-                launch_worker: Session launcher to bind to the chat loop.
-
-            Returns:
-                The terminal loop's result, or an error entering or restoring the screen.
-            """
-            ### partial the main loop with the current state and terminal assets ###
-            run_chat = partial(
-                repl.run,
-                launch_worker=launch_worker,
-                state=resources.state,
-                terminal_assets=resources.assets.terminal_assets,
-                agent=agent,
-            )
-            ### run the terminal loop and return its result ###
-            return screen.with_alternate_screen(
-                lambda: keyboard.with_interrupts(run_chat)
-            )
-
-        ### run the terminal loop with a worker thread ###
-        return worker.with_worker(run_terminal, timeout=SHUTDOWN_TIMEOUT)
-
-
 def main() -> int:
     """Run the interactive CLI and return its exit code."""
     ### bootstrap the application ###
@@ -100,7 +36,7 @@ def main() -> int:
         return 1
 
     ### run the session ###
-    session_result = run_session(resources)
+    session_result = runtime.run_session(resources, permission_matrix)
 
     ### handle the result ###
     if not result.is_ok(session_result):
