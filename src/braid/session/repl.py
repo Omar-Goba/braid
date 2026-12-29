@@ -198,49 +198,37 @@ def run(
         )
 
         ### functions to abuse closure ###
-        def on_pending() -> Result[None, TerminalError]:
+        def on_pending(
+            approval_request: ApprovalRequest | None,
+        ) -> Result[None, TerminalError]:
             """Handle one waiting approval or advance the throbber one frame.
-
+            Args:
+                approval_request: A tool approval request or None if none is pending.
             Returns:
                 Ok(None) after handling the request or drawing the frame,
                 or Err if terminal input or rendering fails.
             """
-            ### run the request for approval ###
-            request = turn_handle.poll_approval()
+            if approval_request is None:
+                return animate()
 
-            ### create a routine for both cases and run it ###
-            routine = animate if request is None else partial(handle_approval, request)
-            routine_result = routine()
-
-            ### homenise the result ###
-            homogenized_result = result.then(
-                routine_result,
-                Ok(None),
-            )
-
-            return homogenized_result
+            return handle_approval(approval_request)
 
         ### transition to the response awaiting loop ###
-        return Bounce(lambda: _busy(current_state, turn_handle, on_pending, animate))
+        return Bounce(lambda: _busy(current_state, turn_handle, on_pending))
 
     def _busy(
         current_state: State,
         turn_handle: TurnHandle,
-        on_pending: Callable[[], Result[None, TerminalError]],
-        animate: Callable[[], Result[int, TerminalError]],
+        on_pending: Callable[[ApprovalRequest | None], Result[None, TerminalError]],
     ) -> Step[Result[None, TerminalError]]:
         """Poll the active turn and give Ctrl-C priority over its outcome.
-
         If an interrupt and an outcome arrive together, discard the outcome.
         If the turn is still pending, request cancellation and wait for it
         to finish before accepting another prompt.
-
         Args:
-            current_state: Conversation to keep if the turn fails or is cancelled.
-            turn_handle: Operations for the active turn.
-            on_pending: Handle an approval or animate after a poll times out.
-            animate: Draw the throbber while cancellation is pending.
-
+            current_state: Committed conversation before this submission.
+            turn_handle: Handle for the turn that is still pending.
+            on_pending: Function to handle a pending approval or animate the throbber.
         Returns:
             A step that polls again, waits for cancellation, returns to idle
             with the chosen conversation, or ends the session on terminal error.
@@ -252,18 +240,19 @@ def run(
         if consume_interrupt():
             if outcome is None:
                 turn_handle.cancel()
-                return Bounce(lambda: _cancelling(current_state, turn_handle, animate))
+                return Bounce(
+                    lambda: _cancelling(current_state, turn_handle, on_pending)
+                )
             return Bounce(lambda: _idle(current_state, ""))
 
         ### here we are just waiting ###
         if outcome is None:
-            homogenized_result = on_pending()
-            if not result.is_ok(homogenized_result):
-                return Done(homogenized_result)
+            approval_request = turn_handle.poll_approval()
+            pending_result = on_pending(approval_request)
+            if not result.is_ok(pending_result):
+                return Done(pending_result)
 
-            return Bounce(
-                lambda: _busy(current_state, turn_handle, on_pending, animate)
-            )
+            return Bounce(lambda: _busy(current_state, turn_handle, on_pending))
 
         if not result.is_ok(outcome):
             return Bounce(
@@ -278,18 +267,15 @@ def run(
     def _cancelling(
         current_state: State,
         turn_handle: TurnHandle,
-        animate: Callable[[], Result[int, TerminalError]],
+        on_pending: Callable[[ApprovalRequest | None], Result[None, TerminalError]],
     ) -> Step[Result[None, TerminalError]]:
         """Wait for a cancelled turn to finish and discard its outcome.
-
         Consume repeated interrupts and advance the throbber on each timeout.
         Cancellation has already closed the turn's approval channel.
-
         Args:
-            current_state: Committed conversation to restore when the turn ends.
-            turn_handle: Handle for the turn that received the cancellation request.
-            animate: Draw the next frame while waiting.
-
+            current_state: Committed conversation before this submission.
+            turn_handle: Handle for the turn that is still pending.
+            on_pending: Function to handle a pending approval or animate the throbber.
         Returns:
             A step that keeps waiting, resumes idle with the previous
             conversation, or ends the session on a rendering error.
@@ -302,12 +288,12 @@ def run(
 
         ### if outcome is still pending animate ###
         if outcome is None:
-            animate_result = animate()
+            animate_result = on_pending(None)  # this forces the throbber to animate
 
             if not result.is_ok(animate_result):
                 return Done(animate_result)
 
-            return Bounce(lambda: _cancelling(current_state, turn_handle, animate))
+            return Bounce(lambda: _cancelling(current_state, turn_handle, on_pending))
 
         return Bounce(lambda: _idle(current_state, ""))
 
