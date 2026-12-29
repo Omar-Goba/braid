@@ -45,21 +45,15 @@ def run(
 
     ### introduce the executor context ###
     with ThreadPoolExecutor(max_workers=MAX_TOOL_WORKERS) as executor:
-        ### compose the agent and tools ###
         agent: Agent = wiring.make_session_agent(executor, resources, permission_matrix)
 
-        def run_terminal(
-            launch_worker: WorkerLauncher,
-        ) -> Result[None, TerminalError]:
+        def run_terminal(launch_worker: WorkerLauncher) -> Result[None, TerminalError]:
             """Run the chat loop on the alternate screen with temporary SIGINT handling.
-
             Args:
                 launch_worker: Session launcher to bind to the chat loop.
-
             Returns:
                 The terminal loop's result, or an error entering or restoring the screen.
             """
-            ### partial the main loop with the current state and terminal assets ###
             run_chat = partial(
                 repl.run,
                 launch_worker=launch_worker,
@@ -67,12 +61,10 @@ def run(
                 terminal_assets=resources.assets.terminal_assets,
                 agent=agent,
             )
-            ### run the terminal loop and return its result ###
             return screen.with_alternate_screen(
                 lambda: keyboard.with_interrupts(run_chat)
             )
 
-        ### run the terminal loop with a worker thread ###
         return worker.with_worker(run_terminal, timeout=WORKER_JOIN_TIMEOUT)
 
 

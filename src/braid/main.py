@@ -22,6 +22,11 @@ permission_matrix: PermissionMatrix = {
 ### ~~~ FUNCTIONS ~~~ ###
 def main() -> int:
     """Run the interactive CLI and return its exit code."""
+    ### check for interactive terminal ###
+    if not stdout.isatty():
+        print("Braid requires an interactive terminal.", file=stderr)
+        return 1
+
     ### bootstrap the application ###
     startup_result = startup.bootstrap()
     if not result.is_ok(startup_result):
@@ -29,11 +34,6 @@ def main() -> int:
         print(f"Startup failed: {error.message}", file=stderr)
         return 1
     resources = startup_result.value
-
-    ### check for interactive terminal ###
-    if not stdout.isatty():
-        print("Braid requires an interactive terminal.", file=stderr)
-        return 1
 
     ### run the session ###
     session_result = runtime.run(resources, permission_matrix)
