@@ -129,8 +129,7 @@ def make_animator(
         cur_state (State): The current state of the conversation.
     Returns:
         Callable[[], Result[None, TerminalError]]: A function that renders the next
-        frame of the throbber animation and returns the maximum scroll offset or a
-        terminal error.
+        frame of the throbber animation and returns a terminal error if any.
     Effect:
         Creates a closure that maintains the state of the throbber animation and
         renders the conversation frame on each call.
@@ -152,7 +151,7 @@ def make_animator(
         Args:
             None
         Returns:
-            Result[int, TerminalError]: The maximum scroll offset or a terminal error.
+            Result[None, TerminalError]: Ok on success, otherwise a terminal error.
         """
         frame = next(spinner)
         return result.map(
