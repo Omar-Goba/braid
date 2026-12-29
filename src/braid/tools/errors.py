@@ -12,6 +12,7 @@ class ToolErrorKind(Enum):
     TOOL_EXECUTION_FAILURE = "tool_execution_failure"
     TOOL_NOT_FOUND = "tool_not_found"
     PERMISSION_DENIED = "permission_denied"
+    INVALID_PATH = "invalid_path"
 
 
 @dataclass(frozen=True, slots=True)
