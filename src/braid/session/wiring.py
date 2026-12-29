@@ -7,11 +7,13 @@ from braid.agent import (
     ToolsCapabilityFactory,
     SessionCapabilities,
     ToolsCapability,
+    WorkerLauncher,
     Agent,
     loop,
 )
 from braid.permissions import DecisionCapability, PermissionMatrix, middleware
 from braid.tools import ToolRunner, execution
+from .turn import TurnLauncher, launch_turn
 from braid.startup import Resources
 from braid.llm import request
 
@@ -102,6 +104,24 @@ def make_session_agent(
     )
 
     return loop.make_agent(session_capabilities)
+
+
+def make_turn_launcher(agent: Agent, launch_worker: WorkerLauncher) -> TurnLauncher:
+    """
+    Create a TurnLauncher that can launch turns with the given agent and worker
+    launcher.
+    Args:
+        agent (Agent): The agent to use for the turn.
+        launch_worker (WorkerLauncher): The worker launcher to use for the turn.
+    Returns:
+        TurnLauncher: A TurnLauncher that can launch turns with the given agent and
+        worker launcher.
+    """
+    return partial(
+        launch_turn,
+        agent,
+        launch_worker,
+    )
 
 
 if __name__ == "__main__":
