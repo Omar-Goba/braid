@@ -1,6 +1,5 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from typing import Any, Sequence
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
