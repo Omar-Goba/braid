@@ -8,7 +8,7 @@ from pathlib import Path
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from .errors import create_tool_error, ToolErrorKind, ToolError
 from .model import ToolCallResult, ToolRunner, ToolCall, Tool
-from braid.fp import Result, result, Ok
+from braid.fp import Result, result, Ok, Err
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
@@ -154,8 +154,8 @@ def with_workspace(
         resolved = resolve_tool_paths(resolver, tool, tool_call)
         return result.fold(
             resolved,
-            lambda r: runner(r),
-            lambda e: ToolCallResult(call_id=tool_call.call_id, result=e),
+            runner,
+            lambda e: ToolCallResult(call_id=tool_call.call_id, result=Err(e)),
         )
 
     return wrapper
