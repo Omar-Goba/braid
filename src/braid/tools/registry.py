@@ -2,8 +2,6 @@
 from typing import Any, get_type_hints
 from collections.abc import Callable
 from pydantic import TypeAdapter
-from functools import partial
-from pathlib import Path
 import inspect
 
 
@@ -17,17 +15,17 @@ from .builtin import (
     read_file,
     git_diff,
 )
-from .paths import resolve_workspace_path, PathResolver
 from .errors import ToolErrorKind, ToolError
 from braid.fp import Result, result, Ok
+from .paths import WorkspacePath
 from .model import Tool
 from . import errors
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def construct_declaration(
+def construct_tool(
     func: Callable[..., Any],
-) -> Result[dict[str, Any], ToolError]:
+) -> Result[Tool, ToolError]:
     """
     Builds a tool dictionary from a given function, including its name, type,
     description, and parameters. The parameters are extracted from the function's
@@ -35,8 +33,8 @@ def construct_declaration(
     Args:
         func (Callable[..., Any]): The function to build the tool from.
     Returns:
-        Result[dict[str, Any], ToolError]: A Result object containing either the
-            tool dictionary or a ToolError object if an error occurred.
+        Result[Tool, ToolError]: A Result object containing either the constructed
+            Tool object or a ToolError object if an error occurred during construction.
     """
     ### get all the neccessary information about the function ###
     func_name = func.__name__
@@ -55,12 +53,14 @@ def construct_declaration(
     ### build the fields ###
     properties = {}
     required_fields = []
+    workspace_params = ()
     for param_name in func_signature.parameters:
         """
         For each parameter in the function signature, we will:
         1. Get the parameter type from the type hints if available.
         2. Convert the parameter type to a string representation.
         3. Add the parameter to the properties dictionary.
+        4. Add the parameter to the required fields list.
         """
         ## get the parameter type from type hints if available ##
         param_type = func_type_hints.get(param_name, Any)
@@ -74,6 +74,10 @@ def construct_declaration(
         required_fields.append(
             param_name
         )  # TODO: make this optional if the parameter has a default value
+
+        ## check if the parameter is a workspace path ##
+        if param_type == WorkspacePath:
+            workspace_params += (param_name,)
 
     ### build the tool dictionary ###
     declaration: dict[str, Any] = {
@@ -89,20 +93,27 @@ def construct_declaration(
         "strict": True,
     }
 
-    ### wrap the tool dictionary in a Result object and return it ###
-    result: Result[dict[str, Any], ToolError] = Ok(declaration)
+    ### construct the tool ###
+    tool = Tool(
+        name=func_name,
+        func=func,
+        declaration=declaration,
+        workspace_params=workspace_params,
+    )
 
-    return result
+    return Ok(tool)
 
 
-def get_tool_registry(cwd: Path) -> Result[list[Tool], ToolError]:
+def get_tool_registry() -> Result[list[Tool], ToolError]:
     """
-    Returns a registry of available tools for the LLM, mapping tool names to their
-    corresponding function and tool dictionary. The tools are defined in the
-    `functions` list, and their names and tool dictionaries are generated using the
-    `tool_builder` function.
+    Retrieves the list of available tools for the LLM by constructing Tool objects
+    from the predefined functions. Each function is processed to create a Tool object
+    that includes its name, type, description, and parameters. The resulting list of
+    Tool objects is returned as a Result object, which can either be an Ok result
+    containing the list of tools or an Err result containing a ToolError if any error
+    occurred during the construction of the tools.
     Args:
-        cwd (Path): The current working directory, which may be used by some tools.
+        None
     Returns:
         Result[list[Tool], ToolError]: A Result object containing either a list of
             Tool objects or a ToolError object if an error occurred.
@@ -118,26 +129,10 @@ def get_tool_registry(cwd: Path) -> Result[list[Tool], ToolError]:
         git_diff,
     ]
 
-    ### construct the path resolver ###
-    path_resolver: PathResolver = partial(
-        resolve_workspace_path,
-        cwd,
-    )
-
-    ### get the names ###
-    names = [func.__name__ for func in functions]
-
     ### get the tools ###
-    tools = result.traverse(functions, construct_declaration)
+    tools = result.traverse(functions, construct_tool)
 
-    ### map the tools cuz its the only monad we have from the inputs ###
-    return result.map(
-        tools,
-        lambda declarations: [
-            Tool(name=name, func=func, declaration=tool)
-            for name, func, tool in zip(names, functions, declarations)
-        ],
-    )
+    return tools
 
 
 def find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolError]:

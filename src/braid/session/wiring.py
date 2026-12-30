@@ -1,4 +1,5 @@
 """Bind session resources and defer approval decisions to each turn."""
+
 ### ~~~ GLOBAL IMPORTS ~~~ ##
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial

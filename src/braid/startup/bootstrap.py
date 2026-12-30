@@ -4,9 +4,9 @@ from openai import OpenAI
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .model import Assets, ConnectionSettings, Settings, Resources
-from .errors import StartupError, StartupErrorKind
-from braid.tools import Tool, ToolError, registry, paths
+from braid.tools import PathResolver, ToolError, registry, paths, Tool
+from .model import ConnectionSettings, Resources, Settings, Assets
+from .errors import StartupErrorKind, StartupError
 from braid.conversation import state as history
 from braid.fp import result, Result, Ok
 from . import assets, config, errors
@@ -58,7 +58,7 @@ def create_client(
         )
 
 
-def bootstrap() -> Result[Resources, StartupError]:
+def bootstrap() -> Result[Resources, StartupError | ToolError]:
     """
     Loads settings and assets, creates the client and initializes the conversation
     and tool registry.
@@ -98,16 +98,18 @@ def bootstrap() -> Result[Resources, StartupError]:
     state = history.init_state(settings.configuration, loaded_assets.system_prompt)
 
     ### 6. build the tool registry ###
-    tool_registry_result = result.bind(
-        paths.capture_cwd_resolver(),
-        registry.get_tool_registry,
-    )
+    tool_registry_result = registry.get_tool_registry()
     if not result.is_ok(tool_registry_result):
-        return errors.create_startup_error(
-            kind=StartupErrorKind.TOOL_LOAD_FAILURE,
-            message=f"Failed to build tool registry: {tool_registry_result.error.message}",
-        )
+        return tool_registry_result
     tool_registry: list[Tool] = tool_registry_result.value
+
+    ### 7. capture the current working directory resolver ###
+    path_resolver_result: Result[paths.PathResolver, ToolError] = (
+        paths.capture_cwd_resolver()
+    )
+    if not result.is_ok(path_resolver_result):
+        return path_resolver_result
+    path_resolver: PathResolver = path_resolver_result.value
 
     return Ok(
         Resources(
@@ -115,5 +117,6 @@ def bootstrap() -> Result[Resources, StartupError]:
             client=client,
             assets=loaded_assets,
             tools=tool_registry,
+            path_resolver=path_resolver,
         )
     )

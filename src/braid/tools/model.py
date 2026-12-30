@@ -15,6 +15,7 @@ class Tool:
     name: str
     func: Callable[..., Any]
     declaration: dict[str, Any]
+    workspace_params: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)

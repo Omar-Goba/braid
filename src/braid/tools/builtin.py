@@ -4,7 +4,7 @@ import subprocess
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-# None
+from .paths import WorkspacePath
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
@@ -23,7 +23,7 @@ def get_current_time() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def list_directory(path: str = ".") -> list[str]:
+def list_directory(path: WorkspacePath = ".") -> list[str]:
     """
     Returns a list of files and directories in the specified path.
     Args:

@@ -5,8 +5,8 @@ from pathlib import Path
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.conversation import GenerationConfig, State
+from braid.tools import PathResolver, Tool
 from braid.terminal import TerminalAssets
-from braid.tools import Tool
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
@@ -47,12 +47,15 @@ class Resources:
         client: Configured model client shared across turns.
         assets: Loaded system prompt and terminal presentation assets.
         tools: Registered tools available to the agent.
+        path_resolver: Function to resolve workspace paths.
     """
 
     state: State
     client: OpenAI
     assets: Assets
     tools: list[Tool]
+    path_resolver: PathResolver
+
 
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
