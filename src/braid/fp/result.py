@@ -71,6 +71,28 @@ def bind[T, U, E](
         return result
 
 
+def fold[T, U, E](
+    result: Result[T, E],
+    on_ok: Callable[[T], U],
+    on_err: Callable[[E], U],
+) -> U:
+    """
+    Applies one of two functions to a Result, depending on whether it is Ok or Err.
+    Args:
+        result: The Result to fold.
+        on_ok: A function to apply if the Result is Ok.
+        on_err: A function to apply if the Result is Err.
+    Returns:
+        The result of applying the appropriate function to the Result's value or error.
+    Note:
+        This function is useful for handling both success and error cases in a single
+        expression, allowing for more concise and readable code.
+    """
+    if is_ok(result):
+        return on_ok(result.value)
+    return on_err(result.error)
+
+
 def then[T, U, E, F](
     first: Result[T, E],
     second: Result[U, F],
