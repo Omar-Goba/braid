@@ -135,7 +135,19 @@ def resolve_tool_paths(
 def with_workspace(
     resolver: PathResolver, tool: Tool, runner: ToolRunner
 ) -> ToolRunner:
-    """"""
+    """
+    A wrapper function that resolves workspace paths for a tool call before executing
+    the original tool runner. This is an endomorphism function that allows for
+    composition with other middleware functions.
+    Args:
+        resolver (PathResolver): A function that resolves a Path to a Result[Path, ToolError].
+        tool (Tool): The tool for which the paths are being resolved.
+        runner (ToolRunner): The original tool runner function that executes the
+            tool call.
+    Returns:
+        ToolRunner: A new tool runner function that resolves workspace paths before
+            executing the original tool runner.
+    """
 
     def wrapper(tool_call: ToolCall) -> ToolCallResult:
         """"""
