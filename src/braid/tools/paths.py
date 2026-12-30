@@ -140,12 +140,10 @@ def with_workspace(
     def wrapper(tool_call: ToolCall) -> ToolCallResult:
         """"""
         resolved = resolve_tool_paths(resolver, tool, tool_call)
-        return result.unwrap_or(
-            result.map(
-                resolved,
-                runner,
-            ),
-            ToolCallResult(call_id=tool_call.call_id, result=resolved),
+        return result.fold(
+            resolved,
+            lambda r: runner(r),
+            lambda e: ToolCallResult(call_id=tool_call.call_id, result=e),
         )
 
     return wrapper
