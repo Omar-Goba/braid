@@ -6,20 +6,11 @@ import inspect
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .builtin import (
-    get_current_time,
-    list_directory,
-    search_content,
-    search_files,
-    git_status,
-    read_file,
-    git_diff,
-)
 from .errors import ToolErrorKind, ToolError
 from braid.fp import Result, result, Ok
 from .paths import WorkspacePath
+from . import builtin, errors
 from .model import Tool
-from . import errors
 
 
 ### ~~~ FUNCTIONS ~~~ ###
@@ -120,13 +111,11 @@ def get_tool_registry() -> Result[list[Tool], ToolError]:
     """
     ### this is the only list that defines the tools available to the LLM ###
     functions = [
-        get_current_time,
-        list_directory,
-        read_file,
-        search_files,
-        search_content,
-        git_status,
-        git_diff,
+        func
+        for name, func in vars(builtin).items()
+        if inspect.isfunction(func)
+        and func.__module__ == builtin.__name__
+        and not name.startswith("_")
     ]
 
     ### get the tools ###
