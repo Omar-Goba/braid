@@ -71,10 +71,7 @@ def _make_session_capabilities(
     )
 
     ### build the tool execution ###
-    tool_runner = partial(
-        execution.run_tool_call_for_llm,
-        resources.tools,
-    )
+    tool_runner = execution.make_tool_runner(resources.tools, resources.path_resolver)
     tools_factory: ToolsCapabilityFactory = partial(
         _make_tools_capability,
         executor,
