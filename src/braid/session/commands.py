@@ -1,3 +1,4 @@
+"""Interpret a line of terminal input as a local command or a user prompt."""
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dataclasses import dataclass
 from enum import StrEnum
@@ -9,7 +10,13 @@ from enum import StrEnum
 
 ### ~~~ TYPE DEFINITION ~~~ ###
 class ControlCommand(StrEnum):
-    """Control commands for the application."""
+    """Actions the REPL handles without launching a turn.
+
+    Attributes:
+        Quit: End the session.
+        Help: Show the available commands and scroll keys.
+        Ignore: Clear the current status and wait for another line.
+    """
 
     Quit = "quit"
     Help = "help"
@@ -18,7 +25,11 @@ class ControlCommand(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Submit:
-    """Submit command for the application."""
+    """A request to start a new turn.
+
+    Attributes:
+        prompt: Original input, including capitalization and surrounding spaces.
+    """
 
     prompt: str
 
@@ -28,16 +39,15 @@ type Command = ControlCommand | Submit
 
 ### ~~~ FUNCTIONS ~~~ ###
 def parse_command(line: str | None) -> Command:
-    """Recognize terminal commands while preserving the original prompt text.
+    """Recognize local commands without changing submitted prompt text.
 
     Args:
-        line: Submitted input, or None when input ends or is interrupted.
+        line: Submitted line, or None on EOF or interruption.
 
     Returns:
-        Quit for None, quit or exit. Help for help or a question mark. Ignore
-        for blank lines. Other input becomes a submission with its original
-        spacing and capitalization. Command matching ignores case and outer
-        whitespace.
+        Quit for None, "quit" or "exit", Help for "help" or "?", and Ignore
+        for blank input. Matching ignores case and surrounding whitespace.
+        Any other line becomes a Submit containing the original text.
     """
     ### clean up the input line ###
     cleaned_line = line.strip().lower() if line else ""

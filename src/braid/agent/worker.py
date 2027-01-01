@@ -26,6 +26,7 @@ class WorkerHandle[T, E]:
         is_alive: Report whether the worker thread is still running.
         join: Wait up to the supplied seconds for the thread to finish.
     """
+
     poll: Callable[[float], Result[T, E] | None]
     cancel: Callable[[], None]
     is_alive: Callable[[], bool]

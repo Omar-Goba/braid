@@ -4,16 +4,16 @@ from openai import OpenAI
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .model import Assets, ConnectionSettings, Settings, Resources
-from .errors import StartupError, StartupErrorKind
-from braid.tools import Tool, ToolError, registry
+from braid.tools import PathResolver, ToolError, registry, paths, Tool
+from .model import ConnectionSettings, Resources, Settings, Assets, RawSettings
+from .errors import StartupErrorKind, StartupError
 from braid.conversation import state as history
 from braid.fp import result, Result, Ok
 from . import assets, config, errors
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
-def read_settings(dotenv_path: str | None = None) -> Result[dict, StartupError]:
+def read_settings(dotenv_path: str | None = None) -> Result[RawSettings, StartupError]:
     """
     Reads settings from a .env file and environment variables.
     Args:
@@ -58,7 +58,7 @@ def create_client(
         )
 
 
-def bootstrap() -> Result[Resources, StartupError]:
+def bootstrap() -> Result[Resources, StartupError | ToolError]:
     """
     Loads settings and assets, creates the client and initializes the conversation
     and tool registry.
@@ -73,13 +73,17 @@ def bootstrap() -> Result[Resources, StartupError]:
     raw_settings = raw_settings_result.value
 
     ### 2. parse the settings ###
-    settings_result: Result[Settings, StartupError] = config.parse_settings(raw_settings)
+    settings_result: Result[Settings, StartupError] = config.parse_settings(
+        raw_settings
+    )
     if not result.is_ok(settings_result):
         return settings_result
     settings: Settings = settings_result.value
 
     ### 3. load the assets ###
-    assets_result: Result[Assets, StartupError] = assets.load_assets(settings.assets_paths)
+    assets_result: Result[Assets, StartupError] = assets.load_assets(
+        settings.assets_paths
+    )
     if not result.is_ok(assets_result):
         return assets_result
     loaded_assets: Assets = assets_result.value
@@ -94,13 +98,18 @@ def bootstrap() -> Result[Resources, StartupError]:
     state = history.init_state(settings.configuration, loaded_assets.system_prompt)
 
     ### 6. build the tool registry ###
-    tool_registry_result: Result[list[Tool], ToolError] = registry.get_tool_registry()
+    tool_registry_result = registry.get_tool_registry()
     if not result.is_ok(tool_registry_result):
-        return errors.create_startup_error(
-            kind=StartupErrorKind.TOOL_LOAD_FAILURE,
-            message=f"Failed to build tool registry: {tool_registry_result.error.message}",
-        )
+        return tool_registry_result
     tool_registry: list[Tool] = tool_registry_result.value
+
+    ### 7. capture the current working directory resolver ###
+    path_resolver_result: Result[paths.PathResolver, ToolError] = (
+        paths.capture_cwd_resolver()
+    )
+    if not result.is_ok(path_resolver_result):
+        return path_resolver_result
+    path_resolver: PathResolver = path_resolver_result.value
 
     return Ok(
         Resources(
@@ -108,5 +117,7 @@ def bootstrap() -> Result[Resources, StartupError]:
             client=client,
             assets=loaded_assets,
             tools=tool_registry,
+            permission_matrix=settings.permission_matrix,
+            path_resolver=path_resolver,
         )
     )

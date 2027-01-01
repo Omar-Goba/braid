@@ -15,6 +15,7 @@ class Tool:
     name: str
     func: Callable[..., Any]
     declaration: dict[str, Any]
+    workspace_params: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +30,8 @@ class ToolCallResult:
     call_id: str
     result: Result[Any, ToolError]
 
+
+type ToolRunner = Callable[[ToolCall], ToolCallResult]
 
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_

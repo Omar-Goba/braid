@@ -4,7 +4,7 @@ import subprocess
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-# None
+from .paths import WorkspacePath
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
@@ -23,7 +23,7 @@ def get_current_time() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def list_directory(path: str = ".") -> list[str]:
+def list_directory(path: WorkspacePath = ".") -> list[str]:
     """
     Returns a list of files and directories in the specified path.
     Args:
@@ -35,7 +35,7 @@ def list_directory(path: str = ".") -> list[str]:
 
 
 def read_file(
-    file_path: str,
+    file_path: WorkspacePath,
     line_range: tuple[int, int] | None = None,
 ) -> str:
     """
@@ -56,7 +56,7 @@ def read_file(
             return "".join(lines[start:end])
 
 
-def search_files(keyword: str, directory: str = ".") -> list[str]:
+def search_files(keyword: str, directory: WorkspacePath = ".") -> list[str]:
     """
     Searches for files in the specified directory that contain the given keyword.
     Args:
@@ -77,7 +77,7 @@ def search_files(keyword: str, directory: str = ".") -> list[str]:
     return matching_files
 
 
-def search_content(keyword: str, directory: str = ".") -> list[str]:
+def search_content(keyword: str, directory: WorkspacePath = ".") -> list[str]:
     """
     Searches for files in the specified directory that contain the given keyword in
     their content.
@@ -138,6 +138,69 @@ def git_diff() -> str:
     """
     result = subprocess.run(["git", "diff"], capture_output=True, text=True, check=True)
     return result.stdout
+
+
+def create_file(file_path: WorkspacePath, content: str) -> None:
+    """
+    Creates a new file with the specified content.
+    Args:
+        file_path (str): The path to the new file.
+        content (str): The content to write to the new file.
+    Returns:
+        None
+    Exceptions:
+        OSError: If the file cannot be created or written to.
+    """
+    with open(file_path, "w") as file:
+        file.write(content)
+
+
+def edit_file(file_path: WorkspacePath, old_content: str, new_content: str) -> None:
+    """
+    Edits an existing file by replacing old content with new content.
+    > old_content must match exactly once. Include sufficient surrounding lines to
+      uniquely identify the intended occurrence. Preserve those surrounding lines in
+      new_content.
+    Args:
+        file_path (str): The path to the file to be edited.
+        old_content (str): The content to be replaced.
+        new_content (str): The content to replace with.
+    Returns:
+        None
+    Exceptions:
+        OSError: If the file cannot be read or written to.
+    """
+    if not old_content:
+        raise ValueError("old_content must not be empty.")
+    with open(file_path, "r+", newline="") as file:
+        content = file.read()
+        first_occurrence_index = content.find(old_content)
+        last_occurrence_index = content.rfind(old_content)
+
+        if first_occurrence_index == -1:
+            raise ValueError("old_content not found in the file.")
+
+        if first_occurrence_index != last_occurrence_index:
+            raise ValueError(
+                "Multiple matches found. Retry with additional surrounding context to uniquely identify the intended occurrence."
+            )
+        updated_content = content.replace(old_content, new_content)
+        file.seek(0)
+        file.write(updated_content)
+        file.truncate()
+
+
+def delete_file(file_path: WorkspacePath) -> None:
+    """
+    Deletes the specified file.
+    Args:
+        file_path (str): The path to the file to be deleted.
+    Returns:
+        None
+    Exceptions:
+        OSError: If the file cannot be deleted.
+    """
+    os.remove(file_path)
 
 
 #    __   _,_ /_ __,

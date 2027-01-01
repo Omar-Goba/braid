@@ -1,20 +1,21 @@
 """Agent turns and background request execution."""
 
 ### ~~~ NAMESPACES ~~~ ###
-from . import errors, loop, worker
+from . import errors, worker, loop
 
 ### ~~~ TYPES ~~~ ###
-from .errors import AgentError, AgentErrorKind
 from .capabilities import (
-    Agent,
-    ReplyCapability,
-    ToolsCapability,
+    ToolsCapabilityFactory,
     SessionCapabilities,
     CancellationCheck,
-    AgentInvocation,
     TurnCapabilities,
+    ReplyCapability,
+    ToolsCapability,
+    AgentInvocation,
+    Agent,
 )
-from .worker import WorkerHandle, WorkerLauncher
+from .worker import WorkerLauncher, WorkerHandle
+from .errors import AgentErrorKind, AgentError
 
 __all__ = [
     "errors",
@@ -25,6 +26,7 @@ __all__ = [
     "Agent",
     "ReplyCapability",
     "ToolsCapability",
+    "ToolsCapabilityFactory",
     "SessionCapabilities",
     "CancellationCheck",
     "AgentInvocation",

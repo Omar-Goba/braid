@@ -120,7 +120,7 @@ def render_frame(
 def make_animator(
     terminal_assets: TerminalAssets,
     cur_state: State,
-) -> Callable[[], Result[int, TerminalError]]:
+) -> Callable[[], Result[None, TerminalError]]:
     """
     Create an animator function that cycles through throbber frames and renders the
     current state of the conversation.
@@ -128,9 +128,8 @@ def make_animator(
         terminal_assets (TerminalAssets): The assets used in the terminal.
         cur_state (State): The current state of the conversation.
     Returns:
-        Callable[[], Result[int, TerminalError]]: A function that when called, renders
-        the next frame of the throbber and returns the maximum scroll offset or a
-        terminal error.
+        Callable[[], Result[None, TerminalError]]: A function that renders the next
+        frame of the throbber animation and returns a terminal error if any.
     Effect:
         Creates a closure that maintains the state of the throbber animation and
         renders the conversation frame on each call.
@@ -145,16 +144,18 @@ def make_animator(
         cur_state=cur_state,
     )
 
-    def animate() -> Result[int, TerminalError]:
+    def animate() -> Result[None, TerminalError]:
         """
         Render the next frame of the throbber animation and return the maximum scroll
         offset or a terminal error.
         Args:
             None
         Returns:
-            Result[int, TerminalError]: The maximum scroll offset or a terminal error.
+            Result[None, TerminalError]: Ok on success, otherwise a terminal error.
         """
         frame = next(spinner)
-        return render_pending(status=frame)
+        return result.map(
+            render_pending(status=frame), lambda _: None
+        )  # discard the scroll offset cuz it leads to covariance issues later on
 
     return animate

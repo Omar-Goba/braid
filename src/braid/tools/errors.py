@@ -11,6 +11,8 @@ class ToolErrorKind(Enum):
     INVALID_TOOL = "invalid_tool"
     TOOL_EXECUTION_FAILURE = "tool_execution_failure"
     TOOL_NOT_FOUND = "tool_not_found"
+    PERMISSION_DENIED = "permission_denied"
+    INVALID_PATH = "invalid_path"
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +32,7 @@ def create_tool_error(kind: ToolErrorKind, message: str) -> Err[ToolError]:
         Err[ToolError]: An Err result containing the ToolError object.
     """
     return Err(ToolError(kind=kind, message=message))
+
 
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_

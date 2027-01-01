@@ -7,12 +7,13 @@ from typing import Callable, TypeIs, TypeVar, Generic
 
 
 ### ~~~ TYPES DEFINITION ~~~ ###
+T_co = TypeVar("T_co", covariant=True)
 E_co = TypeVar("E_co", covariant=True)
 
 
 @dataclass(frozen=True, slots=True)
-class Ok[T]:
-    value: T
+class Ok(Generic[T_co]):
+    value: T_co
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +69,28 @@ def bind[T, U, E](
         return func(result.value)
     else:
         return result
+
+
+def fold[T, U, E](
+    result: Result[T, E],
+    on_ok: Callable[[T], U],
+    on_err: Callable[[E], U],
+) -> U:
+    """
+    Applies one of two functions to a Result, depending on whether it is Ok or Err.
+    Args:
+        result: The Result to fold.
+        on_ok: A function to apply if the Result is Ok.
+        on_err: A function to apply if the Result is Err.
+    Returns:
+        The result of applying the appropriate function to the Result's value or error.
+    Note:
+        This function is useful for handling both success and error cases in a single
+        expression, allowing for more concise and readable code.
+    """
+    if is_ok(result):
+        return on_ok(result.value)
+    return on_err(result.error)
 
 
 def then[T, U, E, F](
@@ -136,6 +159,20 @@ def traverse[T, U, E](
 
     ### return the results ###
     return Ok(results)
+
+
+def unwrap_or[T, E](result: Result[T, E], default: T) -> T:
+    """
+    Returns the value of an Ok result or a default value if the result is an Err.
+    Args:
+        result (Result[T, E]): The input result, which can be either Ok or Err.
+        default (T): The default value to return if the result is an Err.
+    Returns:
+        T: The value of the Ok result if it is Ok, or the default value if it is an Err.
+    """
+    if is_ok(result):
+        return result.value
+    return default
 
 
 #    __   _,_ /_ __,

@@ -3,6 +3,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
+from braid.permissions import DecisionCapability
 from braid.tools import ToolCall, ToolCallResult
 from braid.conversation import State, Reply
 from braid.llm import LLMError
@@ -10,20 +11,20 @@ from braid.fp import Result
 from .errors import AgentError
 
 ### ~~~ TYPE DEFINITION ~~~ ###
-## Session invariant capabilities ##
+### Session invariant capabilities ###
 type ReplyCapability = Callable[[State], Result[Reply, LLMError]]
-
 type ToolsCapability = Callable[[Sequence[ToolCall]], tuple[ToolCallResult, ...]]
-
 type Agent = Callable[[TurnCapabilities, State, str], Result[State, AgentError]]
 
-## Turn invariant capabilities ##
+### Turn invariant capabilities ###
 type CancellationCheck = Callable[[], bool]
-
 type AgentInvocation = Callable[[], Result[State, AgentError]]
 
+### Factory for both session and turn capabilties ###
+type ToolsCapabilityFactory = Callable[[DecisionCapability], ToolsCapability]
 
-## Product types for capabilities ##
+
+### Product types for capabilities ###
 @dataclass(frozen=True, slots=True)
 class SessionCapabilities:
     """
@@ -32,7 +33,7 @@ class SessionCapabilities:
     """
 
     request_reply: ReplyCapability
-    execute_tools: ToolsCapability
+    tools_factory: ToolsCapabilityFactory
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +44,7 @@ class TurnCapabilities:
     """
 
     is_cancelled: CancellationCheck
+    decide: DecisionCapability
 
 
 if __name__ == "__main__":

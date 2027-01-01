@@ -6,25 +6,17 @@ import inspect
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .errors import ToolError, ToolErrorKind
-from braid.fp import Result, Ok, result
-from .builtin import (
-    get_current_time,
-    list_directory,
-    read_file,
-    search_files,
-    search_content,
-    git_status,
-    git_diff,
-)
+from .errors import ToolErrorKind, ToolError
+from braid.fp import Result, result, Ok
+from .paths import WorkspacePath
+from . import builtin, errors
 from .model import Tool
-from . import errors
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def construct_declaration(
+def construct_tool(
     func: Callable[..., Any],
-) -> Result[dict[str, Any], ToolError]:
+) -> Result[Tool, ToolError]:
     """
     Builds a tool dictionary from a given function, including its name, type,
     description, and parameters. The parameters are extracted from the function's
@@ -32,8 +24,8 @@ def construct_declaration(
     Args:
         func (Callable[..., Any]): The function to build the tool from.
     Returns:
-        Result[dict[str, Any], ToolError]: A Result object containing either the
-            tool dictionary or a ToolError object if an error occurred.
+        Result[Tool, ToolError]: A Result object containing either the constructed
+            Tool object or a ToolError object if an error occurred during construction.
     """
     ### get all the neccessary information about the function ###
     func_name = func.__name__
@@ -52,12 +44,14 @@ def construct_declaration(
     ### build the fields ###
     properties = {}
     required_fields = []
+    workspace_params = ()
     for param_name in func_signature.parameters:
         """
         For each parameter in the function signature, we will:
         1. Get the parameter type from the type hints if available.
         2. Convert the parameter type to a string representation.
         3. Add the parameter to the properties dictionary.
+        4. Add the parameter to the required fields list.
         """
         ## get the parameter type from type hints if available ##
         param_type = func_type_hints.get(param_name, Any)
@@ -71,6 +65,10 @@ def construct_declaration(
         required_fields.append(
             param_name
         )  # TODO: make this optional if the parameter has a default value
+
+        ## check if the parameter is a workspace path ##
+        if param_type == WorkspacePath:
+            workspace_params += (param_name,)
 
     ### build the tool dictionary ###
     declaration: dict[str, Any] = {
@@ -86,18 +84,25 @@ def construct_declaration(
         "strict": True,
     }
 
-    ### wrap the tool dictionary in a Result object and return it ###
-    result: Result[dict[str, Any], ToolError] = Ok(declaration)
+    ### construct the tool ###
+    tool = Tool(
+        name=func_name,
+        func=func,
+        declaration=declaration,
+        workspace_params=workspace_params,
+    )
 
-    return result
+    return Ok(tool)
 
 
 def get_tool_registry() -> Result[list[Tool], ToolError]:
     """
-    Returns a registry of available tools for the LLM, mapping tool names to their
-    corresponding function and tool dictionary. The tools are defined in the
-    `functions` list, and their names and tool dictionaries are generated using the
-    `tool_builder` function.
+    Retrieves the list of available tools for the LLM by constructing Tool objects
+    from the predefined functions. Each function is processed to create a Tool object
+    that includes its name, type, description, and parameters. The resulting list of
+    Tool objects is returned as a Result object, which can either be an Ok result
+    containing the list of tools or an Err result containing a ToolError if any error
+    occurred during the construction of the tools.
     Args:
         None
     Returns:
@@ -106,48 +111,17 @@ def get_tool_registry() -> Result[list[Tool], ToolError]:
     """
     ### this is the only list that defines the tools available to the LLM ###
     functions = [
-        get_current_time,
-        list_directory,
-        read_file,
-        search_files,
-        search_content,
-        git_status,
-        git_diff,
+        func
+        for name, func in vars(builtin).items()
+        if inspect.isfunction(func)
+        and func.__module__ == builtin.__name__
+        and not name.startswith("_")
     ]
 
-    ### get the names ###
-    names = [func.__name__ for func in functions]
-
     ### get the tools ###
-    tools = result.traverse(functions, construct_declaration)
+    tools = result.traverse(functions, construct_tool)
 
-    ### map the tools cuz its the only monad we have from the inputs ###
-    return result.map(
-        tools,
-        lambda declarations: [
-            Tool(name=name, func=func, declaration=tool)
-            for name, func, tool in zip(names, functions, declarations)
-        ],
-    )
-
-
-def find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolError]:
-    """
-    Finds a tool in the tool registry by its name.
-    Args:
-        tool_name (str): The name of the tool to find.
-        tools_registry (list[Tool]): The list of available tools.
-    Returns:
-        Result[Tool, ToolError]: A Result object containing either the found Tool
-            object or a ToolError object if the tool was not found.
-    """
-    for tool in tools_registry:
-        if tool.name == tool_name:
-            return Ok(tool)
-    return errors.create_tool_error(
-        kind=ToolErrorKind.TOOL_NOT_FOUND,
-        message=f"Tool '{tool_name}' not found in the registry.",
-    )
+    return tools
 
 
 def prepare_tools_for_llm(tools: list[Tool]) -> list[dict[str, Any]]:
