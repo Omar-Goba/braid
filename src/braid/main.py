@@ -13,8 +13,14 @@ from braid.permissions import PermissionMatrix, Permission
 permission_matrix: PermissionMatrix = {
     "get_current_time": Permission.ALLOW,
     "list_directory": Permission.ALLOW,
+    "search_content": Permission.ASK,
+    "search_files": Permission.ALLOW,
+    "create_file": Permission.ASK,
+    "delete_file": Permission.DENY,
+    "git_status": Permission.ALLOW,
     "read_file": Permission.ASK,
-    "git_diff": Permission.DENY,
+    "edit_file": Permission.ASK,
+    "git_diff": Permission.ASK,
 }
 ### ~~~ TMP ~~~ ###
 
