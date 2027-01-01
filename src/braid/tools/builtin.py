@@ -190,6 +190,19 @@ def edit_file(file_path: WorkspacePath, old_content: str, new_content: str) -> N
         file.truncate()
 
 
+def delete_file(file_path: WorkspacePath) -> None:
+    """
+    Deletes the specified file.
+    Args:
+        file_path (str): The path to the file to be deleted.
+    Returns:
+        None
+    Exceptions:
+        OSError: If the file cannot be deleted.
+    """
+    os.remove(file_path)
+
+
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
