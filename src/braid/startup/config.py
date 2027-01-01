@@ -135,6 +135,29 @@ def parse_permission_matrix(
     )
 
 
+def resolve_config_path(
+    home: Path,
+    xdg_config_home: str | None,
+) -> Path:
+    """
+    Resolves the configuration path based on the provided home directory and the
+    XDG_CONFIG_HOME environment variable. we return home if and only if the one of the
+    following conditions is met:
+    1. xdg_config_home is None or empty.
+    2. xdg_config_home is not an absolute path.
+    Args:
+        home (Path): The user's home directory.
+        xdg_config_home (str | None): The value of the XDG_CONFIG_HOME environment
+            variable.
+    Returns:
+        Path: The resolved configuration path. If xdg_config_home is valid and absolute,
+    """
+    fallback = home / ".config"
+    candidate = Path(xdg_config_home or "")
+    base = candidate if candidate.is_absolute() else fallback
+    return base / "braid" / "braid.env"
+
+
 def parse_settings(
     settings: RawSettings,
 ) -> Result[Settings, StartupError]:
