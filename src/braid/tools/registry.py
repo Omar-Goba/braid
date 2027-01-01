@@ -135,25 +135,6 @@ def get_tool_registry() -> Result[list[Tool], ToolError]:
     return tools
 
 
-def find_tool(tool_name: str, tools_registry: list[Tool]) -> Result[Tool, ToolError]:
-    """
-    Finds a tool in the tool registry by its name.
-    Args:
-        tool_name (str): The name of the tool to find.
-        tools_registry (list[Tool]): The list of available tools.
-    Returns:
-        Result[Tool, ToolError]: A Result object containing either the found Tool
-            object or a ToolError object if the tool was not found.
-    """
-    for tool in tools_registry:
-        if tool.name == tool_name:
-            return Ok(tool)
-    return errors.create_tool_error(
-        kind=ToolErrorKind.TOOL_NOT_FOUND,
-        message=f"Tool '{tool_name}' not found in the registry.",
-    )
-
-
 def prepare_tools_for_llm(tools: list[Tool]) -> list[dict[str, Any]]:
     """
     Prepares the tools for use with the LLM by extracting their declarations.

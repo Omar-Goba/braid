@@ -5,11 +5,11 @@ from functools import partial
 
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
+from .errors import create_tool_error, ToolErrorKind, ToolError
 from .model import ToolCallResult, ToolRunner, ToolCall, Tool
-from .errors import ToolErrorKind, ToolError, create_tool_error
-from braid.fp import Result, result, Ok, Err
-from .paths import PathResolver, with_workspace
-from . import registry, errors
+from .paths import with_workspace, PathResolver
+from braid.fp import Result, Ok
+from . import errors
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
@@ -72,32 +72,6 @@ def _unknown_tool_runner(tool_call: ToolCall) -> ToolCallResult:
         result=create_tool_error(
             kind=ToolErrorKind.TOOL_NOT_FOUND,
             message=f"Tool '{tool_call.name}' is not registered in the current session.",
-        ),
-    )
-
-
-def run_tool_call_for_llm(
-    tools_registry: list[Tool], tool_call: ToolCall
-) -> ToolCallResult:
-    """
-    Resolve and execute one call while preserving its identifier.
-    Args:
-        tool_call: Requested name, arguments and call ID.
-        tools_registry: Tools available to this session.
-    Returns:
-        A ToolCallResult pairing the original ID with the tool output or a
-        lookup or execution error wrapped in Err.
-    """
-    ### find the tool in the registry ###
-    tool_result = registry.find_tool(tool_call.name, tools_registry)
-
-    ### if the tool was found, run the tool call ###
-    return result.fold(
-        tool_result,
-        on_ok=lambda found_tool: run_tool_call(found_tool, tool_call),
-        on_err=lambda e: ToolCallResult(
-            call_id=tool_call.call_id,
-            result=Err(e),
         ),
     )
 
