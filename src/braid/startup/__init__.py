@@ -4,12 +4,12 @@
 from . import errors, config, assets, bootstrap
 
 ### ~~~ TYPES ~~~ ###
-from .model import Assets, AssetsPaths, ConnectionSettings, Settings, Resources
+from .model import Assets, AssetSources, ConnectionSettings, Settings, Resources
 from .errors import StartupError, StartupErrorKind
 
 __all__ = [
     "Assets",
-    "AssetsPaths",
+    "AssetSources",
     "ConnectionSettings",
     "Resources",
     "Settings",

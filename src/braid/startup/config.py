@@ -3,7 +3,15 @@ from pathlib import Path
 import math
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .model import ConnectionSettings, AssetsPaths, RawSettings, Settings
+from .model import (
+    AssetSource,
+    BundledAsset,
+    ConnectionSettings,
+    AssetSources,
+    ExternalAsset,
+    RawSettings,
+    Settings,
+)
 from .errors import create_startup_error, StartupErrorKind, StartupError
 from braid.permissions import PermissionMatrix, Permission
 from braid.conversation import GenerationConfig, Model
@@ -12,34 +20,35 @@ from . import errors
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 ASSETS_PATHS_SPECIFICATIONS = {
-    "banner_path": ("BANNER_PATH", "./axl/banner.txt"),
-    "user_marker_path": ("USER_MARKER_PATH", "./axl/user-marker.txt"),
-    "assistant_marker_path": (
+    "banner": ("BANNER_PATH", "banner.txt"),
+    "user_marker": ("USER_MARKER_PATH", "user-marker.txt"),
+    "assistant_marker": (
         "ASSISTANT_MARKER_PATH",
-        "./axl/assistant-marker.txt",
+        "assistant-marker.txt",
     ),
-    "system_prompt_path": ("SYSTEM_PROMPT_PATH", "./axl/system-prompt.md"),
-    "throbber_path": ("THROBBER_PATH", "./axl/throbber.json"),
+    "system_prompt": ("SYSTEM_PROMPT_PATH", "system-prompt.md"),
+    "throbber": ("THROBBER_PATH", "throbber.json"),
 }
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
-def parse_path(
+def parse_asset_source(
     settings: RawSettings, key: str, default: str
-) -> Result[Path, StartupError]:
+) -> Result[AssetSource, StartupError]:
     """
-    Parses a path from the settings dictionary. If the key is not present, it uses the
-    default value. If the value is absent or blank, it returns an error.
+    Parses an asset source from the settings dictionary. If the key is not present in
+    the settings, it uses the default value. If the value is absent or blank, it returns
+    an error.
     Args:
         settings (dict): A dictionary containing the settings.
         key (str): The key to look for in the settings.
         default (str): The default value to use if the key is not present.
     Returns:
-        Result[Path, StartupError]: The parsed path or an invalid-settings error.
+        Result[AssetSource, StartupError]: The parsed path or an error.
     """
     ### check if the key exists in the settings ###
     if key not in settings:
-        return Ok(Path(default))
+        return Ok(BundledAsset(name=default))
 
     ### get the value from settings ###
     value = settings[key]
@@ -52,10 +61,10 @@ def parse_path(
         )
 
     ### return the Path object ###
-    return Ok(Path(value))
+    return Ok(ExternalAsset(path=Path(value.strip())))
 
 
-def parse_assets_paths(settings: RawSettings) -> Result[AssetsPaths, StartupError]:
+def parse_asset_sources(settings: RawSettings) -> Result[AssetSources, StartupError]:
     """
     Parses the asset paths from the settings dictionary and returns an AssetsPaths
     object. It uses the ASSETS_PATHS_SPECIFICATIONS to determine the keys and default
@@ -67,15 +76,15 @@ def parse_assets_paths(settings: RawSettings) -> Result[AssetsPaths, StartupErro
         Result[AssetsPaths, StartupError]: The parsed paths or an error.
     """
     ### define the specifications for the assets paths ###
-    paths: dict[str, Path] = {}
+    paths: dict[str, AssetSource] = {}
     for key, (env_var, default_path) in ASSETS_PATHS_SPECIFICATIONS.items():
-        path_result = parse_path(settings, env_var, default_path)
+        path_result = parse_asset_source(settings, env_var, default_path)
         if not result.is_ok(path_result):
             return path_result
         paths[key] = path_result.value
 
     ### return the AssetsPaths object ###
-    return Ok(AssetsPaths(**paths))
+    return Ok(AssetSources(**paths))
 
 
 def parse_permission_matrix(
@@ -160,7 +169,7 @@ def parse_settings(
     connection_settings = ConnectionSettings(base_url=base_url, api_key=api_key)
 
     ### 2. validate the assets paths ###
-    assets_paths_result = parse_assets_paths(settings)
+    assets_paths_result = parse_asset_sources(settings)
     if not result.is_ok(assets_paths_result):
         return assets_paths_result
     assets_paths = assets_paths_result.value

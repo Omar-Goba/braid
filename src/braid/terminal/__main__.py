@@ -19,7 +19,7 @@ def main() -> None:
     ):
         conversation = state.append_message(conversation, text, role)
 
-    loaded = result.bind(config.parse_assets_paths({}), assets.load_assets)
+    loaded = result.bind(config.parse_asset_sources({}), assets.load_assets)
     if not result.is_ok(loaded):
         raise SystemExit(loaded.error.message)
     redraw = partial(

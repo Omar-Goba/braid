@@ -15,12 +15,25 @@ type RawSettings = dict[str, str | None]
 
 
 @dataclass(frozen=True, slots=True)
-class AssetsPaths:
-    banner_path: Path
-    user_marker_path: Path
-    assistant_marker_path: Path
-    system_prompt_path: Path
-    throbber_path: Path = Path("./axl/throbber.json")
+class BundledAsset:
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalAsset:
+    path: Path
+
+
+type AssetSource = BundledAsset | ExternalAsset
+
+
+@dataclass(frozen=True, slots=True)
+class AssetSources:
+    banner: AssetSource
+    user_marker: AssetSource
+    assistant_marker: AssetSource
+    system_prompt: AssetSource
+    throbber: AssetSource
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +45,7 @@ class ConnectionSettings:
 @dataclass(frozen=True, slots=True)
 class Settings:
     connection: ConnectionSettings
-    assets_paths: AssetsPaths
+    assets_paths: AssetSources
     configuration: GenerationConfig
     permission_matrix: PermissionMatrix
 

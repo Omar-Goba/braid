@@ -6,7 +6,7 @@ import json
 from braid.terminal import Throbber, TerminalAssets
 from .errors import StartupError, StartupErrorKind
 from braid.fp import Result, Ok, result
-from .model import Assets, AssetsPaths
+from .model import Assets, AssetSources
 from . import errors
 
 
@@ -34,7 +34,7 @@ def load_asset(asset_path: Path) -> Result[str, StartupError]:
         )
 
 
-def load_assets(assets_paths: AssetsPaths) -> Result[Assets, StartupError]:
+def load_assets(assets_paths: AssetSources) -> Result[Assets, StartupError]:
     """
     Loads all the assets from the specified paths and returns an Assets object.
     Args:
@@ -109,6 +109,7 @@ def parse_throbber(text: str) -> Result[Throbber, StartupError]:
             message="Throbber requires nonempty printable frames and an interval from 1 to 60000 milliseconds.",
         )
     return Ok(Throbber(frames=tuple(frames), interval=interval))
+
 
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
