@@ -140,6 +140,56 @@ def git_diff() -> str:
     return result.stdout
 
 
+def create_file(file_path: WorkspacePath, content: str) -> None:
+    """
+    Creates a new file with the specified content.
+    Args:
+        file_path (str): The path to the new file.
+        content (str): The content to write to the new file.
+    Returns:
+        None
+    Exceptions:
+        OSError: If the file cannot be created or written to.
+    """
+    with open(file_path, "w") as file:
+        file.write(content)
+
+
+def edit_file(file_path: WorkspacePath, old_content: str, new_content: str) -> None:
+    """
+    Edits an existing file by replacing old content with new content.
+    > old_content must match exactly once. Include sufficient surrounding lines to
+      uniquely identify the intended occurrence. Preserve those surrounding lines in
+      new_content.
+    Args:
+        file_path (str): The path to the file to be edited.
+        old_content (str): The content to be replaced.
+        new_content (str): The content to replace with.
+    Returns:
+        None
+    Exceptions:
+        OSError: If the file cannot be read or written to.
+    """
+    if not old_content:
+        raise ValueError("old_content must not be empty.")
+    with open(file_path, "r+", newline="") as file:
+        content = file.read()
+        first_occurrence_index = content.find(old_content)
+        last_occurrence_index = content.rfind(old_content)
+
+        if first_occurrence_index == -1:
+            raise ValueError("old_content not found in the file.")
+
+        if first_occurrence_index != last_occurrence_index:
+            raise ValueError(
+                "Multiple matches found. Retry with additional surrounding context to uniquely identify the intended occurrence."
+            )
+        updated_content = content.replace(old_content, new_content)
+        file.seek(0)
+        file.write(updated_content)
+        file.truncate()
+
+
 #    __   _,_ /_ __,
 #  _(_/__(_/_/_)(_/(_
 #   _/_
