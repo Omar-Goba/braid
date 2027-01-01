@@ -1,55 +1,63 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
+from importlib.resources.abc import Traversable
+from importlib.resources import files
 from pathlib import Path
 import json
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from braid.terminal import Throbber, TerminalAssets
-from .errors import StartupError, StartupErrorKind
-from braid.fp import Result, Ok, result
-from .model import Assets, AssetSources
+from .model import ExternalAsset, AssetSources, BundledAsset, AssetSource, Assets
+from braid.terminal import TerminalAssets, Throbber
+from .errors import StartupErrorKind, StartupError
+from braid.fp import Result, result, Ok
 from . import errors
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def load_asset(asset_path: Path) -> Result[str, StartupError]:
+def load_asset(source: AssetSource) -> Result[str, StartupError]:
     """
-    Loads the content of an asset file.
+    Loads the asset from the specified source and returns its content as a string.
     Args:
-        asset_path (Path): The path to the asset file.
+        source (AssetSource): The source of the asset, either an ExternalAsset or a BundledAsset.
     Returns:
-        Result[str, StartupError]: The content of the asset file or an error.
+        Result[str, StartupError]: The content of the asset or an asset-load error.
     """
     try:
-        with open(asset_path, "r", encoding="utf-8") as f:
-            return Ok(f.read())
+        selected_resource: Path | Traversable
+        match source:
+            case ExternalAsset(path=path):
+                selected_resource = path
+            case BundledAsset(name=name):
+                selected_resource = files(anchor="braid").joinpath("axl").joinpath(name)
+        return Ok(selected_resource.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return errors.create_startup_error(
             kind=StartupErrorKind.ASSETS_LOAD_FAILURE,
-            message=f"Asset file not found: {asset_path}",
+            message=f"Asset file not found: {source}.",
         )
     except (OSError, ValueError, UnicodeError) as e:
         return errors.create_startup_error(
             kind=StartupErrorKind.ASSETS_LOAD_FAILURE,
-            message=f"Error reading asset file {asset_path}: {e}",
+            message=f"Error reading asset file {source}: {e}",
         )
 
 
-def load_assets(assets_paths: AssetSources) -> Result[Assets, StartupError]:
+def load_assets(sources: AssetSources) -> Result[Assets, StartupError]:
     """
-    Loads all the assets from the specified paths and returns an Assets object.
+    Loads all assets from the specified sources and returns an Assets object containing
+    the system prompt and terminal assets.
     Args:
-        assets_paths (AssetsPaths): An object containing the paths to the asset files.
+        sources (AssetSources): The sources of the assets to load.
     Returns:
         Result[Assets, StartupError]: The loaded assets or an asset-load error.
     """
     ### load the terminal assets and the system prompt ###
     all_assets_result = result.traverse(
         [
-            assets_paths.banner_path,
-            assets_paths.user_marker_path,
-            assets_paths.assistant_marker_path,
-            assets_paths.system_prompt_path,
-            assets_paths.throbber_path,
+            sources.banner,
+            sources.user_marker,
+            sources.assistant_marker,
+            sources.system_prompt,
+            sources.throbber,
         ],
         load_asset,
     )
