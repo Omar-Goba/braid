@@ -3,10 +3,10 @@ from pathlib import Path
 import math
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .model import ConnectionSettings, AssetsPaths, Settings, RawSettings
-from braid.conversation import GenerationConfig, Model
-from .errors import StartupErrorKind, StartupError, create_startup_error
+from .model import ConnectionSettings, AssetsPaths, RawSettings, Settings
+from .errors import create_startup_error, StartupErrorKind, StartupError
 from braid.permissions import PermissionMatrix, Permission
+from braid.conversation import GenerationConfig, Model
 from braid.fp import result, Result, Ok
 from . import errors
 
@@ -137,6 +137,7 @@ def parse_settings(
     1. Validates the connection settings.
     2. Validates the assets paths.
     3. Validates the configuration.
+    4. Validates the permission matrix.
     Args:
         settings (dict): A dictionary containing the settings to be parsed.
     Returns:
@@ -190,10 +191,17 @@ def parse_settings(
         )
     configuration = GenerationConfig(model=model, temperature=temperature)
 
+    ### 4. validate the permission matrix ###
+    permission_matrix_result = parse_permission_matrix(settings)
+    if not result.is_ok(permission_matrix_result):
+        return permission_matrix_result
+    permission_matrix = permission_matrix_result.value
+
     return Ok(
         Settings(
             connection=connection_settings,
             assets_paths=assets_paths,
             configuration=configuration,
+            permission_matrix=permission_matrix,
         )
     )

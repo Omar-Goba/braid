@@ -16,12 +16,11 @@ from braid.agent import (
     worker,
     Agent,
 )
-from braid.permissions import PermissionMatrix
-from braid.startup import Resources
-from braid.fp import Result
-from .turn import TurnLauncher
 from .wiring import make_turn_launcher, make_session_agent
+from braid.startup import Resources
 from .repl import run as repl_run
+from .turn import TurnLauncher
+from braid.fp import Result
 
 ### ~~~ STATE MANAGEMENT ~~~ ###
 MAX_TOOL_WORKERS = 1
@@ -29,9 +28,7 @@ WORKER_JOIN_TIMEOUT = 5.0
 
 
 ### ~~~ FUNCTIONS ~~~ ###
-def run(
-    resources: Resources, permission_matrix: PermissionMatrix
-) -> Result[None, TerminalError | AgentError]:
+def run(resources: Resources) -> Result[None, TerminalError | AgentError]:
     """Run an interactive session on the main thread.
 
     Restore the interrupt handler and screen before waiting for the last
@@ -49,7 +46,7 @@ def run(
 
     ### introduce the executor context ###
     with ThreadPoolExecutor(max_workers=MAX_TOOL_WORKERS) as executor:
-        agent: Agent = make_session_agent(executor, resources, permission_matrix)
+        agent: Agent = make_session_agent(executor, resources)
 
         def run_terminal(launch_worker: WorkerLauncher) -> Result[None, TerminalError]:
             """Bind the turn launcher and run the REPL on the alternate screen.

@@ -7,24 +7,6 @@ from braid.session import runtime
 from braid.fp import result
 
 
-### ~~~ TMP ~~~ ###
-from braid.permissions import PermissionMatrix, Permission
-
-permission_matrix: PermissionMatrix = {
-    "get_current_time": Permission.ALLOW,
-    "list_directory": Permission.ALLOW,
-    "search_content": Permission.ASK,
-    "search_files": Permission.ALLOW,
-    "create_file": Permission.ASK,
-    "delete_file": Permission.DENY,
-    "git_status": Permission.ALLOW,
-    "read_file": Permission.ASK,
-    "edit_file": Permission.ASK,
-    "git_diff": Permission.ASK,
-}
-### ~~~ TMP ~~~ ###
-
-
 ### ~~~ FUNCTIONS ~~~ ###
 def main() -> int:
     """Run the interactive CLI and return its exit code."""
@@ -42,7 +24,7 @@ def main() -> int:
     resources = startup_result.value
 
     ### run the session ###
-    session_result = runtime.run(resources, permission_matrix)
+    session_result = runtime.run(resources)
 
     ### handle the result ###
     if not result.is_ok(session_result):

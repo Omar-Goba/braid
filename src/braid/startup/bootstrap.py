@@ -117,6 +117,7 @@ def bootstrap() -> Result[Resources, StartupError | ToolError]:
             client=client,
             assets=loaded_assets,
             tools=tool_registry,
+            permission_matrix=settings.permission_matrix,
             path_resolver=path_resolver,
         )
     )

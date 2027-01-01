@@ -5,6 +5,7 @@ from pathlib import Path
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.conversation import GenerationConfig, State
+from braid.permissions import PermissionMatrix
 from braid.tools import PathResolver, Tool
 from braid.terminal import TerminalAssets
 
@@ -33,6 +34,7 @@ class Settings:
     connection: ConnectionSettings
     assets_paths: AssetsPaths
     configuration: GenerationConfig
+    permission_matrix: PermissionMatrix
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +52,7 @@ class Resources:
         client: Configured model client shared across turns.
         assets: Loaded system prompt and terminal presentation assets.
         tools: Registered tools available to the agent.
+        permission_matrix: Permission matrix for the agent.
         path_resolver: Function to resolve workspace paths.
     """
 
@@ -57,6 +60,7 @@ class Resources:
     client: OpenAI
     assets: Assets
     tools: list[Tool]
+    permission_matrix: PermissionMatrix
     path_resolver: PathResolver
 
 

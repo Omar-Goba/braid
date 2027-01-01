@@ -46,19 +46,14 @@ def _make_tools_capability(
 def _make_session_capabilities(
     executor: ThreadPoolExecutor,
     resources: Resources,
-    permission_matrix: PermissionMatrix,
 ) -> SessionCapabilities:
     """Prepare the model request and tool factory shared by all turns.
-
     The client, tool registry, executor and policy live for the session.
     The factory takes a decision callback when a turn starts so tool calls
     use that turn's approval channel, even after a previous turn was cancelled.
-
     Args:
         executor: Session executor for tool calls.
         resources: Startup resources that supply the client and tool registry.
-        permission_matrix: Policy for calls to registered tools.
-
     Returns:
         Session capabilities for requesting a reply and building a callable
         that runs tool batches for a single turn.
@@ -75,7 +70,7 @@ def _make_session_capabilities(
     tools_factory: ToolsCapabilityFactory = partial(
         _make_tools_capability,
         executor,
-        permission_matrix,
+        resources.permission_matrix,
         tool_runner,
     )
 
@@ -88,7 +83,6 @@ def _make_session_capabilities(
 def make_session_agent(
     executor: ThreadPoolExecutor,
     resources: Resources,
-    permission_matrix: PermissionMatrix,
 ) -> Agent:
     """Build an agent that can serve successive turns in one session.
 
@@ -100,9 +94,7 @@ def make_session_agent(
     Returns:
         An agent that accepts turn capabilities, conversation state and a prompt.
     """
-    session_capabilities = _make_session_capabilities(
-        executor, resources, permission_matrix
-    )
+    session_capabilities = _make_session_capabilities(executor, resources)
 
     return loop.make_agent(session_capabilities)
 
