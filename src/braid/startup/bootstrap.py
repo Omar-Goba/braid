@@ -5,7 +5,7 @@ import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
 from braid.tools import PathResolver, ToolError, registry, paths, Tool
-from .model import ConnectionSettings, Resources, Settings, Assets
+from .model import ConnectionSettings, Resources, Settings, Assets, RawSettings
 from .errors import StartupErrorKind, StartupError
 from braid.conversation import state as history
 from braid.fp import result, Result, Ok
@@ -13,7 +13,7 @@ from . import assets, config, errors
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
-def read_settings(dotenv_path: str | None = None) -> Result[dict, StartupError]:
+def read_settings(dotenv_path: str | None = None) -> Result[RawSettings, StartupError]:
     """
     Reads settings from a .env file and environment variables.
     Args:

@@ -10,6 +10,9 @@ from braid.terminal import TerminalAssets
 
 
 ### ~~~ TYPE DEFINITION ~~~ ###
+type RawSettings = dict[str, str | None]
+
+
 @dataclass(frozen=True, slots=True)
 class AssetsPaths:
     banner_path: Path

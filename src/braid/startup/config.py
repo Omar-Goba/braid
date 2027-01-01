@@ -3,9 +3,10 @@ from pathlib import Path
 import math
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
-from .model import AssetsPaths, ConnectionSettings, Settings
+from .model import ConnectionSettings, AssetsPaths, Settings, RawSettings
 from braid.conversation import GenerationConfig, Model
-from .errors import StartupError, StartupErrorKind
+from .errors import StartupErrorKind, StartupError, create_startup_error
+from braid.permissions import PermissionMatrix, Permission
 from braid.fp import result, Result, Ok
 from . import errors
 
@@ -23,7 +24,9 @@ ASSETS_PATHS_SPECIFICATIONS = {
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
-def parse_path(settings: dict, key: str, default: str) -> Result[Path, StartupError]:
+def parse_path(
+    settings: RawSettings, key: str, default: str
+) -> Result[Path, StartupError]:
     """
     Parses a path from the settings dictionary. If the key is not present, it uses the
     default value. If the value is absent or blank, it returns an error.
@@ -52,7 +55,7 @@ def parse_path(settings: dict, key: str, default: str) -> Result[Path, StartupEr
     return Ok(Path(value))
 
 
-def parse_assets_paths(settings: dict) -> Result[AssetsPaths, StartupError]:
+def parse_assets_paths(settings: RawSettings) -> Result[AssetsPaths, StartupError]:
     """
     Parses the asset paths from the settings dictionary and returns an AssetsPaths
     object. It uses the ASSETS_PATHS_SPECIFICATIONS to determine the keys and default
@@ -75,8 +78,57 @@ def parse_assets_paths(settings: dict) -> Result[AssetsPaths, StartupError]:
     return Ok(AssetsPaths(**paths))
 
 
+def parse_permission_matrix(
+    settings: RawSettings,
+) -> Result[PermissionMatrix, StartupError]:
+    """
+    Parses the permission matrix from the settings dictionary and returns a
+    PermissionMatrix object. It looks for keys that start with "BRAID_PERMISSION_" and
+    considers the rest of the key as the permission name. The value should be one of
+    "allow", "deny", or "ask". If a value is absent or invalid, it returns an error.
+    Args:
+        settings (dict): A dictionary containing the settings.
+    Returns:
+        Result[PermissionMatrix, StartupError]: The parsed permission matrix or an
+        error.
+    """
+    key_prefix = "BRAID_PERMISSION_"
+
+    def _parse_permission(
+        entry: tuple[str, str | None],
+    ) -> Result[tuple[str, Permission], StartupError]:
+        """"""
+        key, value = entry
+        if value is None:
+            return create_startup_error(
+                kind=StartupErrorKind.INVALID_SETTINGS,
+                message="Permission value cannot be None.",
+            )
+        parsed_value = Permission(value.strip().lower())
+        if parsed_value.strip() not in ["allow", "deny", "ask"]:
+            return create_startup_error(
+                kind=StartupErrorKind.INVALID_SETTINGS,
+                message=f"Invalid permission value for {key}: {value}. Must be 'allow', 'deny', or 'ask'.",
+            )
+        return Ok((key, parsed_value))
+
+    raw_permission = {
+        k.removeprefix(key_prefix).lower(): v
+        for k, v in settings.items()
+        if k.startswith(key_prefix)
+    }
+
+    return result.map(
+        result.traverse(
+            list(raw_permission.items()),
+            _parse_permission,
+        ),
+        dict,
+    )
+
+
 def parse_settings(
-    settings: dict,
+    settings: RawSettings,
 ) -> Result[Settings, StartupError]:
     """
     Parses the settings dictionary and returns structured configuration objects. This
@@ -122,7 +174,10 @@ def parse_settings(
             message=f"Invalid MODEL_NAME: {model_name}",
         )
     try:
-        temperature = float(settings.get("TEMPERATURE", 0.0))
+        raw_temperature = settings.get("TEMPERATURE", "0.0")
+        if raw_temperature is None:
+            raise ValueError("TEMPERATURE cannot be None.")
+        temperature = float(raw_temperature)
     except ValueError, TypeError, OverflowError:
         return errors.create_startup_error(
             kind=StartupErrorKind.INVALID_SETTINGS,
