@@ -1,6 +1,7 @@
 ### ~~~ GLOBAL IMPORTS ~~~ ###
 from dotenv import dotenv_values
 from openai import OpenAI
+from pathlib import Path
 import os
 
 ### ~~~ LOCAL IMPORTS ~~~ ###
@@ -13,18 +14,19 @@ from . import assets, config, errors
 
 
 ### ~~~ FUNCTION DEFINITION ~~~ ###
-def read_settings(dotenv_path: str | None = None) -> Result[RawSettings, StartupError]:
+def read_settings() -> Result[RawSettings, StartupError]:
     """
     Reads settings from a .env file and environment variables.
     Args:
-        dotenv_path (str | None): Path to the .env file. If None, defaults to ".env".
+        None
     Returns:
         Result[dict, StartupError]: The combined settings or a read error.
     """
+    home_dir = Path.home()
+    xdg_config_home = os.environ.get("XDG_CONFIG_HOME")
+    dotenv_path = config.resolve_config_path(home_dir, xdg_config_home)
     try:
-        file_settings = dotenv_values(
-            dotenv_path if dotenv_path is not None else ".env"
-        )
+        file_settings = dotenv_values(dotenv_path)
         return Ok({**file_settings, **os.environ})
     except (OSError, ValueError, UnicodeError) as e:
         return errors.create_startup_error(
