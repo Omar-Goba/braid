@@ -35,7 +35,7 @@ def list_directory(path: WorkspacePath = ".") -> list[str]:
 
 
 def read_file(
-    file_path: str,
+    file_path: WorkspacePath,
     line_range: tuple[int, int] | None = None,
 ) -> str:
     """
@@ -56,7 +56,7 @@ def read_file(
             return "".join(lines[start:end])
 
 
-def search_files(keyword: str, directory: str = ".") -> list[str]:
+def search_files(keyword: str, directory: WorkspacePath = ".") -> list[str]:
     """
     Searches for files in the specified directory that contain the given keyword.
     Args:
@@ -77,7 +77,7 @@ def search_files(keyword: str, directory: str = ".") -> list[str]:
     return matching_files
 
 
-def search_content(keyword: str, directory: str = ".") -> list[str]:
+def search_content(keyword: str, directory: WorkspacePath = ".") -> list[str]:
     """
     Searches for files in the specified directory that contain the given keyword in
     their content.
