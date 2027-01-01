@@ -36,15 +36,15 @@ def parse_asset_source(
     settings: RawSettings, key: str, default: str
 ) -> Result[AssetSource, StartupError]:
     """
-    Parses an asset source from the settings dictionary. If the key is not present in
-    the settings, it uses the default value. If the value is absent or blank, it returns
-    an error.
+    Parses the asset source from the settings dictionary and returns an AssetSource
+    object. If the key is not present in the settings, it uses the default value. If the
+    value is absent or blank, it returns an error.
     Args:
         settings (dict): A dictionary containing the settings.
         key (str): The key to look for in the settings.
         default (str): The default value to use if the key is not present.
     Returns:
-        Result[AssetSource, StartupError]: The parsed path or an error.
+        Result[AssetSource, StartupError]: The parsed asset source or an error.
     """
     ### check if the key exists in the settings ###
     if key not in settings:
@@ -66,14 +66,13 @@ def parse_asset_source(
 
 def parse_asset_sources(settings: RawSettings) -> Result[AssetSources, StartupError]:
     """
-    Parses the asset paths from the settings dictionary and returns an AssetsPaths
-    object. It uses the ASSETS_PATHS_SPECIFICATIONS to determine the keys and default
-    values for each asset path. If a key is not present in the settings, it uses the
-    default value. If a value is absent or blank, it returns an error.
+    Parses the asset sources from the settings dictionary and returns an AssetSources
+    object. It looks for keys that start with "BRAID_ASSET_" and considers the rest of
+    the key as the asset name. If a value is absent or invalid, it returns an error.
     Args:
         settings (dict): A dictionary containing the settings.
     Returns:
-        Result[AssetsPaths, StartupError]: The parsed paths or an error.
+        Result[AssetSources, StartupError]: The parsed asset sources or an error.
     """
     ### define the specifications for the assets paths ###
     paths: dict[str, AssetSource] = {}
@@ -144,7 +143,7 @@ def parse_settings(
     function just parses the settings and does not perform any I/O operations.
     It does not check whether asset files exist. It does the following:
     1. Validates the connection settings.
-    2. Validates the assets paths.
+    2. Validates the assets sources.
     3. Validates the configuration.
     4. Validates the permission matrix.
     Args:
